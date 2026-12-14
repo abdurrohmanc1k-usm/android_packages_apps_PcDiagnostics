@@ -281,6 +281,13 @@
     <string name="google_cert_step_4">Wait a few minutes and restart the PC.</string>
     <string name="google_cert_step_5">If the Play Store still refuses, repeat with the system ID.</string>
     <string name="google_cert_changes">The ID changes when the data is erased or the system is reinstalled. Then register it again.</string>
+    <string name="google_cert_reset">Reset Google data</string>
+    <string name="google_cert_cancel">Cancel</string>
+    <string name="google_cert_reset_description">Clears the data of Play services, the Play Store and the Services Framework, and asks Google for a new ID.</string>
+    <string name="google_cert_reset_confirm_title">Reset Google data?</string>
+    <string name="google_cert_reset_confirm">You may need to sign in to Google again. Register the new ID afterwards.</string>
+    <string name="google_cert_reset_done">Done. With the network on, the new ID shows above in a minute.</string>
+    <string name="google_cert_reset_failed">Could not clear all the data. Try again.</string>
     <string name="chart_start">60 s ago</string>
     <string name="chart_now">Now</string>
     <string name="connectivity_tests">Connection tests</string>

@@ -63,7 +63,10 @@ passed, tertiary warning, red failed) in the wallpaper's palette, light or dark.
 - **Google certification** (Google apps edition only): shows the device ID (GSF) of the person using the PC and,
   when it is another user, the system's, each with a Copy button, a button that opens
   `https://www.google.com/android/uncertified` in the browser, and the steps to register the ID so the Play
-  Store accepts the PC. The IDs are read from Google's GServices provider (`android_id`, shown in hexadecimal),
+  Store accepts the PC. A **Reset Google data** button (with a confirmation) clears the data of Play services,
+  the Play Store and the Services Framework for the current user (`CLEAR_APP_USER_DATA`, a signature permission
+  this platform-signed app holds), asks Play services to check in again, and reads the ID every 5 s for up to two
+  minutes so the new one shows on the page. The IDs are read from Google's GServices provider (`android_id`, shown in hexadecimal),
   kept only in memory, never logged, never added to the logs zip and never put in a URL. The page is hidden
   when `com.google.android.gms` is microG (it declares `org.microg.*` permissions or metadata) or when the Play
   Store or the Services Framework is missing.

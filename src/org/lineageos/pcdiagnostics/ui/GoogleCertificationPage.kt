@@ -25,13 +25,16 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +54,7 @@ import org.lineageos.pcdiagnostics.DiagnosticsViewModel
 import org.lineageos.pcdiagnostics.GoogleIds
 import org.lineageos.pcdiagnostics.GsfId
 import org.lineageos.pcdiagnostics.R
+import org.lineageos.pcdiagnostics.ResetState
 
 private val REGISTRATION_PAGE: Uri = Uri.parse("https://www.google.com/android/uncertified")
 
@@ -67,10 +71,11 @@ private val TUTORIAL_STEPS = listOf(
 fun GoogleCertificationPage(viewModel: DiagnosticsViewModel, onOpen: (Intent) -> Unit) {
     val bench = viewModel.googleCertification
     val ids by bench.ids.collectAsStateWithLifecycle()
+    val reset by bench.reset.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { bench.refresh() }
     CardColumns(
         listOf<@Composable () -> Unit>(
-            { SurfaceGroup(buildRows(ids, onOpen)) },
+            { SurfaceGroup(buildRows(ids, onOpen, reset, bench::resetData)) },
             {
                 InformationGroup(
                     title = stringResource(R.string.google_cert_tutorial_title),
@@ -83,12 +88,12 @@ fun GoogleCertificationPage(viewModel: DiagnosticsViewModel, onOpen: (Intent) ->
     )
 }
 
-private fun buildRows(ids: GoogleIds?, onOpen: (Intent) -> Unit): List<@Composable ColumnScope.() -> Unit> {
+private fun buildRows(ids: GoogleIds?, onOpen: (Intent) -> Unit, reset: ResetState, onReset: () -> Unit): List<@Composable ColumnScope.() -> Unit> {
     val idRows = listOfNotNull(
         buildIdRow(R.string.google_cert_own_id, ids?.own),
         buildIdRow(R.string.google_cert_system_id, ids?.system),
     )
-    return listOf<@Composable ColumnScope.() -> Unit>({ DescriptionRow() }) + idRows + listOf<@Composable ColumnScope.() -> Unit>({ OpenRow(onOpen) })
+    return listOf<@Composable ColumnScope.() -> Unit>({ DescriptionRow() }) + idRows + listOf<@Composable ColumnScope.() -> Unit>({ OpenRow(onOpen) }, { ResetRow(reset, onReset) })
 }
 
 private fun buildIdRow(label: Int, id: GsfId?): (@Composable ColumnScope.() -> Unit)? {
@@ -144,6 +149,34 @@ private fun OpenRow(onOpen: (Intent) -> Unit) {
             Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
             Text(stringResource(R.string.google_cert_open), Modifier.padding(start = ButtonDefaults.IconSpacing))
         }
+    }
+}
+
+private val RESET_MESSAGES = mapOf(
+    ResetState.DONE to R.string.google_cert_reset_done,
+    ResetState.FAILED to R.string.google_cert_reset_failed,
+)
+
+/** Clears Google's data and asks for a new ID, after the person confirms. The answer shows under the button. */
+@Composable
+private fun ResetRow(state: ResetState, onReset: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.google_cert_reset_description), style = MaterialTheme.typography.bodyMedium)
+        FilledTonalButton(onClick = { asking = true }, enabled = state != ResetState.RUNNING, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+            Icon(Icons.Outlined.RestartAlt, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+            Text(stringResource(R.string.google_cert_reset), Modifier.padding(start = ButtonDefaults.IconSpacing))
+        }
+        RESET_MESSAGES[state]?.let { Banner(Icons.Outlined.Info, stringResource(it), accent = Accent.NEUTRAL) }
+    }
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(stringResource(R.string.google_cert_reset_confirm_title)) },
+            text = { Text(stringResource(R.string.google_cert_reset_confirm)) },
+            confirmButton = { TextButton(onClick = { asking = false; onReset() }) { Text(stringResource(R.string.google_cert_reset)) } },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(R.string.google_cert_cancel)) } },
+        )
     }
 }
 

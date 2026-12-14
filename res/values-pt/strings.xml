@@ -281,6 +281,13 @@
     <string name="google_cert_step_4">Aguarde alguns minutos e reinicie o PC.</string>
     <string name="google_cert_step_5">Se a Play Store ainda recusar, repita com o ID do sistema.</string>
     <string name="google_cert_changes">O ID muda quando os dados são apagados ou o sistema é reinstalado. Nesse caso, registre de novo.</string>
+    <string name="google_cert_reset">Redefinir dados do Google</string>
+    <string name="google_cert_cancel">Cancelar</string>
+    <string name="google_cert_reset_description">Apaga os dados do Google Play Services, da Play Store e do Services Framework e pede um novo ID ao Google.</string>
+    <string name="google_cert_reset_confirm_title">Redefinir dados do Google?</string>
+    <string name="google_cert_reset_confirm">Talvez seja preciso entrar de novo na conta Google. Depois, registre o novo ID.</string>
+    <string name="google_cert_reset_done">Pronto. Com a rede ligada, o novo ID aparece acima em cerca de um minuto.</string>
+    <string name="google_cert_reset_failed">Não foi possível apagar todos os dados. Tente de novo.</string>
     <string name="chart_start">Há 60 s</string>
     <string name="chart_now">Agora</string>
     <string name="connectivity_tests">Testes de conexão</string>
