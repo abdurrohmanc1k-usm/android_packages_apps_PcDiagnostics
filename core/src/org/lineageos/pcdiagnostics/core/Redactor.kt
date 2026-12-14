@@ -15,6 +15,7 @@ import java.security.SecureRandom
 class Redactor(private val salt: ByteArray = SecureRandom().generateSeed(SALT_SIZE)) {
     private val rules: List<(String) -> String> = listOf(
         replacing(ACCOUNT) { "${it.groupValues[1]}[account]${it.groupValues[2]}" },
+        replacing(SYNC_ACCOUNT) { "${it.groupValues[1].ifEmpty { it.groupValues[2] }}[account]" },
         replacing(EMAIL) { "[email]" },
         replacing(LOCATION_DUMP) { "[location]" },
         replacing(COORDINATES) { "[location]" },
@@ -73,6 +74,9 @@ class Redactor(private val salt: ByteArray = SecureRandom().generateSeed(SALT_SI
         val OPTIONS = RegexOption.IGNORE_CASE
 
         val ACCOUNT = Regex("""(Account\s*\{\s*name\s*=\s*)[^,}]+(\s*,\s*type\s*=)""", OPTIONS)
+        // Sync wake lock tags end in the account: "*sync*" + /authority/account type/account name. In quotes the
+        // name may have spaces and runs to the closing quote.
+        val SYNC_ACCOUNT = Regex("""((?<=['"])\*sync\*/[^/'"\r\n]+/[^/'"\r\n]+/)[^'"\r\n]+|(\*sync\*/[^/\s'"]+/[^/\s'"]+/)[^\s'"]*[^\s'":]""")
         val EMAIL = Regex("""[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}""")
         val LOCATION_DUMP = Regex("""\bLocation\[[^\]]*\]""")
         val COORDINATES = Regex("""(?<![\d.])-?\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}(?![\d.])""")

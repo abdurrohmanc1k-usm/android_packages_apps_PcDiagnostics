@@ -134,12 +134,17 @@ The zip holds:
 | `network.txt` | `/sys/class/net/*` (operstate, address, driver), `/sys/class/rfkill/*` (type, name, state, soft, hard), and Wi-Fi and Bluetooth enabled and state from `WifiManager` and `BluetoothAdapter` |
 | `sound.txt` | `/proc/asound/cards` and `pcm`, the ELD (`eld#*`) and the codec pins (`codec#*`) of every sound card, and the display connectors in `/sys/class/drm` (status, enabled, dpms), to see why a monitor has no sound |
 | `dumpsys-wifi.txt`, `dumpsys-bluetooth.txt` | `dumpsys wifi`, `dumpsys bluetooth_manager` |
+| `dumpsys-alarm.txt`, `dumpsys-deviceidle.txt`, `dumpsys-suspend.txt`, `dumpsys-power.txt` | `dumpsys alarm` (pending alarms, next wakeup alarm, top wakeup alarms by package and tag), `dumpsys deviceidle`, `dumpsys suspend_control_internal`, `dumpsys power` (wake locks, wake and sleep reasons), to see what wakes the PC from sleep or keeps it awake |
+| `wakeup-sources.txt` | `/sys/kernel/debug/wakeup_sources` when it can be read; else every `/sys/class/wakeup` entry: name, active_count, event_count, wakeup_count, total_time_ms, last_change_ms |
+| `rtc.txt` | `/proc/driver/rtc` and `/sys/class/rtc/rtc0/wakealarm` (the alarm set in the RTC, `(none)` when empty) |
+| `wakeup-reasons.txt` | `/sys/kernel/wakeup_reasons/last_resume_reason` and `last_suspend_time`, when the kernel has them |
 | `build.txt` | fingerprint, display id, type, Android version, SDK, security patch, model, kernel version and `/proc/version` |
 | `boots/boot-1/` to `boots/boot-3/` | the logs the system keeps of the last three starts (`/metadata/pc-logs`, boot-1 is the current one): `kernel.txt` (the kernel's, from the start), `logcat.txt*`, and `pstore/` after a kernel panic; `boots.txt` instead when there are none to read |
 
 With **Hide personal information** on, every file is filtered line by line (`Redactor`, so a big logcat never
 sits in memory) and the zip gets a `README-privacy.txt`. Masked: email addresses (`[email]`), account names in
-`Account {name=..., type=...}` (`[account]`), `Location[...]` dumps, coordinate pairs and `lat=`/`lon=` fields
+`Account {name=..., type=...}` and at the end of sync wake lock tags `*sync*/authority/type/name` (`[account]`),
+`Location[...]` dumps, coordinate pairs and `lat=`/`lon=` fields
 (`[location]`), Wi-Fi names (`[ssid-1a2b]`: after an `ssid`/`SSID` key in any form, quoted or not, in saved network
 keys such as `"name"WPA_PSK`, in WifiScoreCard and RSSI lines, next to a BSSID, in the `name:BSSID` lists of the
 "Networks filtered out due to ..." lines, in the scan results table, in Wi-Fi picker entries and Passpoint lines),

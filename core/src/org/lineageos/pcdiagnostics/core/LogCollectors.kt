@@ -43,6 +43,9 @@ class SysfsTable(private val attributes: List<String>, private val driverLink: S
 
         /** The display connectors: plugged or not, and whether the kernel drives them. */
         val DRM = SysfsTable(listOf("status", "enabled", "dpms"))
+
+        /** The kernel's wakeup sources, to name what woke the PC or kept it awake. */
+        val WAKEUP = SysfsTable(listOf("name", "active_count", "event_count", "wakeup_count", "total_time_ms", "last_change_ms"))
     }
 }
 
@@ -65,6 +68,7 @@ object LogCollectors {
     private val LOGCAT = listOf("logcat", "-d", "-b", "all", "-v", "threadtime")
     private val KERNEL_LOGCAT = listOf("logcat", "-d", "-b", "kernel")
     private val DMESG = listOf("dmesg")
+    private const val NONE = "(none)\n"
 
     fun build(sources: LogSources): List<LogPart> = listOf(
         buildCommandPart("logcat.txt", sources.runner, LOGCAT),
@@ -77,6 +81,13 @@ object LogCollectors {
         buildTextPart("sound.txt") { buildSoundReport(sources) },
         buildCommandPart("dumpsys-wifi.txt", sources.runner, listOf("dumpsys", "wifi")),
         buildCommandPart("dumpsys-bluetooth.txt", sources.runner, listOf("dumpsys", "bluetooth_manager")),
+        buildCommandPart("dumpsys-alarm.txt", sources.runner, listOf("dumpsys", "alarm")),
+        buildCommandPart("dumpsys-deviceidle.txt", sources.runner, listOf("dumpsys", "deviceidle")),
+        buildCommandPart("dumpsys-suspend.txt", sources.runner, listOf("dumpsys", "suspend_control_internal")),
+        buildCommandPart("dumpsys-power.txt", sources.runner, listOf("dumpsys", "power")),
+        buildTextPart("wakeup-sources.txt") { readWakeupSources(sources) },
+        buildTextPart("rtc.txt") { buildRtcReport(sources) },
+        buildTextPart("wakeup-reasons.txt") { buildWakeupReasonsReport(sources) },
         buildTextPart("build.txt") { formatFields(sources.readBuild() + ("/proc/version" to readProcVersion(sources))) },
     ) + buildBootParts(sources.bootLogs)
 
@@ -111,6 +122,31 @@ object LogCollectors {
             .flatMap { card -> card.listFiles { file -> file.name.startsWith(prefix) }.orEmpty().sortedBy { it.name } }
             .joinToString("") { file -> "${file.parentFile?.name}/${file.name}\n${readOrExplain { file.readText() }}\n" }
             .ifEmpty { "(none)\n" }
+
+    /** The kernel's full table from debugfs; when it cannot be read (not mounted, not allowed), `/sys/class/wakeup`. */
+    private fun readWakeupSources(sources: LogSources): String {
+        val debugfs = File(sources.sysfs, "kernel/debug/wakeup_sources")
+        val wakeup = File(sources.sysfs, "class/wakeup")
+        return runCatching { "[${debugfs.path}]\n${debugfs.readText()}" }
+            .getOrElse { error -> "# ${debugfs.path}: $error\n[${wakeup.path}]\n${SysfsTable.WAKEUP.describe(wakeup)}" }
+    }
+
+    /** The RTC's time and the alarm set in it (epoch seconds, empty when none): the alarm that wakes the PC from sleep. */
+    private fun buildRtcReport(sources: LogSources) = formatSections(
+        listOf(
+            "/proc/driver/rtc" to { File(sources.proc, "driver/rtc").readText() },
+            "wakealarm" to { readOrNone(File(sources.sysfs, "class/rtc/rtc0/wakealarm")) },
+        ),
+    )
+
+    /** Why the PC woke up last and how long it slept, when the kernel keeps them. */
+    private fun buildWakeupReasonsReport(sources: LogSources) = formatSections(
+        listOf("last_resume_reason", "last_suspend_time").map { name ->
+            name to { readOrNone(File(sources.sysfs, "kernel/wakeup_reasons/$name")) }
+        },
+    )
+
+    private fun readOrNone(file: File): String = file.readText().ifBlank { NONE }
 
     private fun buildNetworkReport(sources: LogSources) = formatSections(
         listOf(

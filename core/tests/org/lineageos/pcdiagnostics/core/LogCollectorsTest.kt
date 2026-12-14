@@ -152,7 +152,8 @@ class LogCollectorsTest {
         assertEquals(
             listOf(
                 "logcat.txt", "kernel.txt", "getprop.txt", "modules.txt", "pci.txt", "usb.txt", "network.txt", "sound.txt",
-                "dumpsys-wifi.txt", "dumpsys-bluetooth.txt", "build.txt", "boots.txt",
+                "dumpsys-wifi.txt", "dumpsys-bluetooth.txt", "dumpsys-alarm.txt", "dumpsys-deviceidle.txt", "dumpsys-suspend.txt",
+                "dumpsys-power.txt", "wakeup-sources.txt", "rtc.txt", "wakeup-reasons.txt", "build.txt", "boots.txt",
             ),
             names,
         )
@@ -171,6 +172,10 @@ class LogCollectorsTest {
                 listOf("getprop"),
                 listOf("dumpsys", "wifi"),
                 listOf("dumpsys", "bluetooth_manager"),
+                listOf("dumpsys", "alarm"),
+                listOf("dumpsys", "deviceidle"),
+                listOf("dumpsys", "suspend_control_internal"),
+                listOf("dumpsys", "power"),
             ),
             runner.commands,
         )
