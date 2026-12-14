@@ -31,6 +31,7 @@ class Redactor(private val salt: ByteArray = SecureRandom().generateSeed(SALT_SI
         replacing(PASSPOINT_NAME) { "${it.groupValues[1]}${ssidCode(it.groupValues[2])}" },
         replacing(MDNS_NAME) { "${it.groupValues[1]}[name-${hash(it.groupValues[2])}]" },
         replacing(NAME_QUOTED_BEFORE_MAC) { "\"${ssidCode(it.groupValues[1])}\"${it.groupValues[2]}" },
+        replacing(CONNECT_TO_NAME) { "${it.groupValues[1]}\"${ssidCode(it.groupValues[2])}\"" },
         replacing(NAME_BEFORE_MAC) { ssidCode(it.groupValues[1]) },
         replacing(MAC) { macCode(it.value) },
         replacing(MAC_DOTTED) { macCode(it.value) },
@@ -102,6 +103,8 @@ class Redactor(private val salt: ByteArray = SecureRandom().generateSeed(SALT_SI
         val PASSPOINT_NAME = Regex("""(\bNo service provider found for )([^\r\n]*\S)""")
         /** mDNS service names and cast friendly names: what people call their TV or speaker. */
         val MDNS_NAME = Regex("""(\bName: (?=[^,\r\n]+, type: _)|\bresponse from service: (?=[^,\r\n]+, newInCache)|[\[,]\s?fn=)([^,\]\r\n]+)""")
+        /** Wi-Fi's `connectToNetwork(...): Connect to "name" : aa:bb:..`, where a colon sits between the name and the MAC. */
+        val CONNECT_TO_NAME = Regex("""(\bConnect to )"([^"\r\n]{1,64})"""")
         val NAME_QUOTED_BEFORE_MAC = Regex(""""([^"\r\n]{1,64})"(\s*[\[(]?\s*(?=$MAC_TEXT))""")
         val NAME_BEFORE_MAC = Regex("""(?<![\w\]])([^\s"'()\[\]\\,;=]{1,64})(?=[(\[]$MAC_TEXT)""")
         /** `ssid`, `SSID`, `mWifiSsid`, `ssid_str`, `HiddenSsid`; not `BSSID` (a MAC) nor `...SsidsInScanHistogram` (counters). */
