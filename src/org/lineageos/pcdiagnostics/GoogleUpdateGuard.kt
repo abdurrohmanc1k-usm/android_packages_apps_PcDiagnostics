@@ -12,7 +12,7 @@ import java.security.MessageDigest
 import kotlinx.coroutines.delay
 
 /** What the guard does on a boot: note the ID, or give the person a fresh registration. */
-enum class GuardAction { RECORD, RESET }
+enum class GuardAction { RECORD, RESET, RETRY }
 
 /**
  * After an update, notices that the device ID (GSF) of the person is not the one recorded before and, once for that
@@ -32,9 +32,12 @@ class GoogleUpdateGuard(private val context: Context) {
         val build = readBuild()
         val hash = readIdHash()
         val action = decide(store.getString(KEY_BUILD, null), store.getString(KEY_HASH, null), build, hash)
-        // The build is stored before the reset runs, so a crash or a reboot in the middle cannot run it twice.
-        store.edit().putString(KEY_BUILD, build).apply()
-        ACTIONS.getValue(action)(this, hash)
+        ACTIONS.getValue(action)(this, build, hash)
+    }
+
+    /** The build is stored before anything else, so a crash or a reboot in the middle cannot run it twice. */
+    private fun storeBuild(build: String) {
+        store.edit().putString(KEY_BUILD, build).remove(KEY_TRIES).apply()
     }
 
     private fun isUserSetUp(): Boolean =
@@ -49,11 +52,24 @@ class GoogleUpdateGuard(private val context: Context) {
         return null
     }
 
-    private fun record(hash: String?) {
+    private fun record(build: String, hash: String?) {
+        storeBuild(build)
         hash?.let { store.edit().putString(KEY_HASH, it).apply() }
     }
 
-    private suspend fun reset(@Suppress("UNUSED_PARAMETER") hash: String?) {
+    /**
+     * An ID that could not be read is not a lost ID (the dump may have failed, Play services may be slow), so
+     * nothing is reset and the build stays as it was: the next boot looks again. After [MAX_TRIES] boots of this
+     * build the guard gives up and only records.
+     */
+    private fun retry(build: String) {
+        val tries = store.getString(KEY_TRIES, null)?.removePrefix("$build|")?.toIntOrNull() ?: 0
+        if (tries + 1 >= MAX_TRIES) return record(build, null)
+        store.edit().putString(KEY_TRIES, "$build|${tries + 1}").apply()
+    }
+
+    private suspend fun reset(build: String) {
+        storeBuild(build)
         Log.i(TAG, "the device ID changed with the update: resetting Google data")
         GoogleDataReset(context).reset()
         post()
@@ -81,23 +97,27 @@ class GoogleUpdateGuard(private val context: Context) {
         private const val STORE = "google_update_guard"
         private const val KEY_BUILD = "build"
         private const val KEY_HASH = "id_hash"
+        private const val KEY_TRIES = "tries"
+        private const val MAX_TRIES = 3
         private const val CHANNEL = "google_update_guard"
         private const val NOTIFICATION_ID = 331
         private const val WAIT_READS = 24
         private const val WAIT_MILLIS = 5_000L
 
-        private val ACTIONS: Map<GuardAction, suspend GoogleUpdateGuard.(String?) -> Unit> = mapOf(
-            GuardAction.RECORD to { hash -> record(hash) },
-            GuardAction.RESET to { hash -> reset(hash) },
+        private val ACTIONS: Map<GuardAction, suspend GoogleUpdateGuard.(String, String?) -> Unit> = mapOf(
+            GuardAction.RECORD to { build, hash -> record(build, hash) },
+            GuardAction.RESET to { build, _ -> reset(build) },
+            GuardAction.RETRY to { build, _ -> retry(build) },
         )
 
         /**
-         * Reset only when there is a record of an earlier build with an ID, the build is another one, and the ID now
-         * is not that one (changed, or missing after the wait). Everything else records.
+         * Reset only when there is a record of an earlier build with an ID, the build is another one, and an ID was
+         * read now that is not the recorded one. A missing ID retries on a later boot. Everything else records.
          */
         fun decide(storedBuild: String?, storedHash: String?, build: String, hash: String?): GuardAction = when {
             storedBuild == null || storedHash == null -> GuardAction.RECORD
             storedBuild == build -> GuardAction.RECORD
+            hash == null -> GuardAction.RETRY
             hash == storedHash -> GuardAction.RECORD
             else -> GuardAction.RESET
         }

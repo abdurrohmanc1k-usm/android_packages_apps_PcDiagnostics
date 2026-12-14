@@ -70,8 +70,10 @@ passed, tertiary warning, red failed) in the wallpaper's palette, light or dark.
   (BOOT_COMPLETED, every user) schedules `GoogleBootJob`, which runs `GoogleUpdateGuard` for a user that finished
   setup. The guard keeps, per user, the build (fingerprint plus `ro.system.build.date.utc`, because the fingerprint
   is the same for every build) and a SHA-256 of the device ID, never the ID. On a boot of another build, if there is
-  a record and the ID now is not the recorded one (changed, or still missing after 2 minutes), it runs the button's
-  reset and posts a notification; the build is stored first, so it runs at most once per build. No record (fresh
+  a record and an ID was read that is not the recorded one, it runs the button's reset and posts a notification; the
+  build is stored first, so it runs at most once per build. An ID that cannot be read after 2 minutes is not a lost ID:
+  nothing is reset, the build stays as it was so the next boot looks again, and after 3 boots the guard gives up and
+  only records. No record (fresh
   install, first setup, first update onto a build that has the guard) only records. Google exposes no certification
   flag and no supported way to write an ID back, so the ID cannot be restored; the reset is the remedy. The IDs are read from Google's GServices provider (`android_id`, shown in hexadecimal),
   kept only in memory, never logged, never added to the logs zip and never put in a URL. The page is hidden
