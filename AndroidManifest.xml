@@ -31,6 +31,10 @@
          the platform certificate. -->
     <uses-permission android:name="android.permission.CLEAR_APP_USER_DATA" />
 
+    <!-- After an update, the same page's reset runs by itself once if the device ID was lost, and says so. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Settings (system uid) reads the About rows' summaries from HardwareSummaryProvider. -->
     <permission
         android:name="org.lineageos.pcdiagnostics.permission.READ_HARDWARE_SUMMARY"
@@ -178,6 +182,16 @@
                 android:name="com.android.settings.summary_uri"
                 android:value="content://org.lineageos.pcdiagnostics.hardware/storage" />
         </activity-alias>
+
+        <receiver android:name=".GoogleBootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".GoogleBootJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <provider
             android:name=".HardwareSummaryProvider"

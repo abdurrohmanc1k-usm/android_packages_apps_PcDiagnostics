@@ -23,4 +23,7 @@
     <string name="google_cert_reset_confirm">Puede que tengas que iniciar sesión en Google otra vez. Después, registra el nuevo ID.</string>
     <string name="google_cert_reset_done">Listo. Con la red activada, el nuevo ID aparece arriba en un minuto.</string>
     <string name="google_cert_reset_failed">No se pudieron borrar todos los datos. Inténtalo de nuevo.</string>
+    <string name="google_guard_channel">Certificación de Google</string>
+    <string name="google_guard_title">Se restablecieron los datos de Google</string>
+    <string name="google_guard_text">La actualización cambió el ID de este PC. Abre Diagnostics > Certificación de Google y registra el nuevo ID.</string>
 </resources>

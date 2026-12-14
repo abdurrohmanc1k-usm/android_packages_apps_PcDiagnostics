@@ -288,6 +288,9 @@
     <string name="google_cert_reset_confirm">You may need to sign in to Google again. Register the new ID afterwards.</string>
     <string name="google_cert_reset_done">Done. With the network on, the new ID shows above in a minute.</string>
     <string name="google_cert_reset_failed">Could not clear all the data. Try again.</string>
+    <string name="google_guard_channel">Google certification</string>
+    <string name="google_guard_title">Google data was reset</string>
+    <string name="google_guard_text">The update changed this PC's device ID. Open Diagnostics > Google certification and register the new ID.</string>
     <string name="chart_start">60 s ago</string>
     <string name="chart_now">Now</string>
     <string name="connectivity_tests">Connection tests</string>

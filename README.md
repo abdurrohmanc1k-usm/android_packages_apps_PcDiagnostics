@@ -66,7 +66,14 @@ passed, tertiary warning, red failed) in the wallpaper's palette, light or dark.
   Store accepts the PC. A **Reset Google data** button (with a confirmation) clears the data of Play services,
   the Play Store and the Services Framework for the current user (`CLEAR_APP_USER_DATA`, a signature permission
   this platform-signed app holds), asks Play services to check in again, and reads the ID every 5 s for up to two
-  minutes so the new one shows on the page. The IDs are read from Google's GServices provider (`android_id`, shown in hexadecimal),
+  minutes so the new one shows on the page. After an update it runs by itself once: `GoogleBootReceiver`
+  (BOOT_COMPLETED, every user) schedules `GoogleBootJob`, which runs `GoogleUpdateGuard` for a user that finished
+  setup. The guard keeps, per user, the build (fingerprint plus `ro.system.build.date.utc`, because the fingerprint
+  is the same for every build) and a SHA-256 of the device ID, never the ID. On a boot of another build, if there is
+  a record and the ID now is not the recorded one (changed, or still missing after 2 minutes), it runs the button's
+  reset and posts a notification; the build is stored first, so it runs at most once per build. No record (fresh
+  install, first setup, first update onto a build that has the guard) only records. Google exposes no certification
+  flag and no supported way to write an ID back, so the ID cannot be restored; the reset is the remedy. The IDs are read from Google's GServices provider (`android_id`, shown in hexadecimal),
   kept only in memory, never logged, never added to the logs zip and never put in a URL. The page is hidden
   when `com.google.android.gms` is microG (it declares `org.microg.*` permissions or metadata) or when the Play
   Store or the Services Framework is missing.
