@@ -7,8 +7,8 @@ import java.time.format.DateTimeFormatter
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/** One file of the logs zip and what writes its content. */
-class LogPart(val fileName: String, val write: (OutputStream) -> Unit)
+/** One file of the logs zip and what writes its content; a [raw] file (binary, no personal data) skips the privacy filter. */
+class LogPart(val fileName: String, val raw: Boolean = false, val write: (OutputStream) -> Unit)
 
 /** [done] of [total] files written; [fileName] is the one being written, null once all are. */
 data class LogProgress(val done: Int, val total: Int, val fileName: String?)
@@ -55,7 +55,7 @@ object LogBundle {
     private fun writeEntry(zip: ZipOutputStream, part: LogPart, redactor: Redactor?): String? {
         zip.putNextEntry(ZipEntry(part.fileName))
         val entry = EntryStream(zip)
-        val filtered = redactor?.let { RedactingStream(entry, it) }
+        val filtered = redactor?.takeUnless { part.raw }?.let { RedactingStream(entry, it) }
         val error = runCatching { part.write(filtered ?: entry) }.exceptionOrNull()
         // What the part wrote before it failed is still filtered and kept.
         filtered?.finish()

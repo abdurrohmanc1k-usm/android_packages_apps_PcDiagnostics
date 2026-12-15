@@ -18,8 +18,9 @@ class Redactor(private val salt: ByteArray = SecureRandom().generateSeed(SALT_SI
         replacing(SYNC_ACCOUNT) { "${it.groupValues[1].ifEmpty { it.groupValues[2] }}[account]" },
         replacing(EMAIL) { "[email]" },
         replacing(LOCATION_DUMP) { "[location]" },
-        replacing(COORDINATES) { "[location]" },
+        replacing(ADDRESS_DUMP) { "[location]" },
         replacing(COORDINATE_FIELD) { "${it.groupValues[1]}[location]" },
+        replacingOn(PLACE_WORD, COORDINATES) { "[location]" },
         replacing(SCAN_ID) { "${it.groupValues[1]}${ssidCode(it.groupValues[2])}:${macCode(it.groupValues[3])}" },
         replacing(SCAN_ROW) { "${it.groupValues[1]}${ssidCode(it.groupValues[2])}" },
         replacing(CONFIG_KEY) { "\"${ssidCode(it.groupValues[1])}\"" },
@@ -80,7 +81,22 @@ class Redactor(private val salt: ByteArray = SecureRandom().generateSeed(SALT_SI
         val SYNC_ACCOUNT = Regex("""((?<=['"])\*sync\*/[^/'"\r\n]+/[^/'"\r\n]+/)[^'"\r\n]+|(\*sync\*/[^/\s'"]+/[^/\s'"]+/)[^\s'"]*[^\s'":]""")
         val EMAIL = Regex("""[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}""")
         val LOCATION_DUMP = Regex("""\bLocation\[[^\]]*\]""")
+        /** A geocoder result, `Address[addressLines=[0:"street",...],...,latitude=..,...,extras=null]`, or what is left of it. */
+        val ADDRESS_DUMP = Regex("""\bAddress\[addressLines=(?:[^\r\n]*?,extras=(?:Bundle\[[^\r\n]*?]|[^\]\r\n]*)]|[^\r\n]*)""")
+        /**
+         * Two decimals with 4 or more places, a comma apart: a latitude and longitude, but also volumes
+         * (`volumes [0.5011872, 0.5011872]`), refresh rates, ratios, dpi pairs and lmkd's `killinfo` values. Only lines
+         * that speak of a place ([PLACE_WORD]) are masked.
+         */
         val COORDINATES = Regex("""(?<![\d.])-?\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}(?![\d.])""")
+        /**
+         * Location, mLastLocation, onLocationChanged, LatLng, latitude, longitude, lat/lng, Geocoder, GeoPoint, a geo: URI,
+         * GPS, GNSS, or a location already masked; never `Allocation` or `relocation`.
+         */
+        val PLACE_WORD = Regex(
+            """\b(?i:location|lat(?:lng|lon|itude)|longitude|geocod|geopoint|geo:|gps|gnss|lat\b|lng\b|lon\b)""" +
+                """|(?<=[a-z0-9_])(?:Location|Lat(?:Lng|Lon|lng|lon|itude)|Longitude|Geocod|GeoPoint|Gps|GPS|Gnss|GNSS)|\[location]""",
+        )
         val COORDINATE_FIELD = Regex("""(\b(?:lat|latitude|lon|lng|long|longitude)\s*[=:]\s*)-?\d+(?:\.\d+)?""", OPTIONS)
         /** Six hex pairs that are not part of a longer run; a pair glued to a word (`Rede_AB:` + a MAC) is not. */
         const val MAC_TEXT = """(?<!(?<![0-9A-Za-z_])[0-9A-Fa-f]{2}[:\-])(?<![0-9A-Fa-f])[0-9A-Fa-f]{2}(?:[:\-][0-9A-Fa-f]{2}){5}(?![0-9A-Fa-f])(?![:\-][0-9A-Fa-f]{2})"""
@@ -126,6 +142,10 @@ class Redactor(private val salt: ByteArray = SecureRandom().generateSeed(SALT_SI
 
         fun replacing(regex: Regex, transform: (MatchResult) -> String): (String) -> String =
             { text -> regex.replace(text, transform) }
+
+        /** [replacing] only on lines where [context] is found too. */
+        fun replacingOn(context: Regex, regex: Regex, transform: (MatchResult) -> String): (String) -> String =
+            { text -> text.takeUnless { context.containsMatchIn(it) } ?: regex.replace(text, transform) }
 
         /** Private, loopback and link-local ranges stay; so does what is not an address at all (a version, `std::x`). */
         fun isKept(text: String): Boolean = if (text.contains(':')) isKeptIpv6(text) else isKeptIpv4(text)

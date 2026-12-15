@@ -261,6 +261,8 @@
     <string name="logs_description">Save the system logs to a file, for example on a USB drive, and attach it to your bug report. If asked, allow access to the device logs.</string>
     <string name="logs_hide_personal">Hide personal information</string>
     <string name="logs_hide_personal_hint">Hides emails, accounts, locations, Wi-Fi names, MAC addresses, serial numbers and public IP addresses in the zip.</string>
+    <string name="logs_sleep_trace">Sleep trace</string>
+    <string name="logs_sleep_trace_hint">Turn on if the PC freezes while it goes to sleep or wakes up. After the next freeze, restart and save the logs. While on, sleep and wake are slower and the clock is set from the network after each wake.</string>
     <string name="logs_save">Save logs</string>
     <string name="logs_saving">Saving logs: %1$d of %2$d</string>
     <string name="logs_saved">Logs saved.</string>

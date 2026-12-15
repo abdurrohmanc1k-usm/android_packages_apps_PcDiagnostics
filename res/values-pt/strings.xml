@@ -261,6 +261,8 @@
     <string name="logs_description">Salve os logs do sistema em um arquivo, por exemplo em um pendrive, e anexe-o ao seu relato de problema. Se for solicitado, permita o acesso aos logs do dispositivo.</string>
     <string name="logs_hide_personal">Ocultar informações pessoais</string>
     <string name="logs_hide_personal_hint">Oculta e-mails, contas, locais, nomes de Wi-Fi, endereços MAC, números de série e IPs públicos no zip.</string>
+    <string name="logs_sleep_trace">Rastrear a suspensão</string>
+    <string name="logs_sleep_trace_hint">Ative se o PC travar ao suspender ou ao acordar. Depois do próximo travamento, reinicie e salve os logs. Enquanto estiver ativo, suspender e acordar ficam mais lentos e o relógio é acertado pela rede a cada retorno.</string>
     <string name="logs_save">Salvar logs</string>
     <string name="logs_saving">Salvando logs: %1$d de %2$d</string>
     <string name="logs_saved">Logs salvos.</string>

@@ -51,18 +51,16 @@ fun LogsPage(viewModel: DiagnosticsViewModel) {
     val bench = viewModel.logs
     val state by bench.state.collectAsStateWithLifecycle()
     val hidePersonal by bench.hidePersonal.collectAsStateWithLifecycle()
+    val sleepTrace by bench.sleepTrace.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(LogBundle.MIME_TYPE)) { uri -> uri?.let(bench::save) }
     val saveRow: @Composable ColumnScope.() -> Unit = {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             IconTile(Icons.Outlined.FolderZip, Accent.TERTIARY, size = 64.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(stringResource(R.string.logs_description), style = MaterialTheme.typography.bodyLarge)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Switch(checked = hidePersonal, onCheckedChange = bench::setHidePersonal, enabled = state.status != LogSaveStatus.SAVING)
-                    Column {
-                        Text(stringResource(R.string.logs_hide_personal), style = MaterialTheme.typography.bodyLarge)
-                        Text(stringResource(R.string.logs_hide_personal_hint), style = MaterialTheme.typography.bodyMedium)
-                    }
+                SwitchRow(hidePersonal, bench::setHidePersonal, state.status != LogSaveStatus.SAVING, R.string.logs_hide_personal, R.string.logs_hide_personal_hint)
+                if (bench.canTraceSleep) {
+                    SwitchRow(sleepTrace, bench::setSleepTrace, enabled = true, R.string.logs_sleep_trace, R.string.logs_sleep_trace_hint)
                 }
                 Button(
                     onClick = { picker.launch(bench.buildFileName()) },
@@ -76,6 +74,17 @@ fun LogsPage(viewModel: DiagnosticsViewModel) {
         }
     }
     SurfaceGroup(listOfNotNull(saveRow, buildStatusRow(state)))
+}
+
+@Composable
+private fun SwitchRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean, title: Int, hint: Int) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        Column {
+            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(hint), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
 }
 
 private fun buildStatusRow(state: LogSaveState): (@Composable ColumnScope.() -> Unit)? {
