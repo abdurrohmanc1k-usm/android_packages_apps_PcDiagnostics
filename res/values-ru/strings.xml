@@ -261,6 +261,8 @@
     <string name="logs_description">Сохраните системные журналы в файл, например на USB-накопитель, и приложите к отчёту об ошибке. Если появится запрос, разрешите доступ к журналам устройства.</string>
     <string name="logs_hide_personal">Скрыть личные данные</string>
     <string name="logs_hide_personal_hint">Скрывает адреса электронной почты, аккаунты, местоположение, названия сетей Wi-Fi, MAC-адреса, серийные номера и публичные IP-адреса в архиве.</string>
+    <string name="logs_sleep_trace">Трассировка сна</string>
+    <string name="logs_sleep_trace_hint">Включите, если ПК зависает при переходе в спящий режим или при выходе из него. После следующего зависания перезагрузите ПК и сохраните журналы. Пока функция включена, переход в спящий режим и выход из него идут медленнее, а после каждого пробуждения время на часах берётся из сети.</string>
     <string name="logs_save">Сохранить журналы</string>
     <string name="logs_saving">Сохранение журналов: %1$d из %2$d</string>
     <string name="logs_saved">Журналы сохранены.</string>
@@ -291,7 +293,7 @@
     <string name="google_guard_channel">Сертификация Google</string>
     <string name="google_guard_title">Данные Google сброшены</string>
     <string name="google_guard_text">После обновления изменился ID этого ПК. Откройте «Диагностика» &gt; «Сертификация Google» и зарегистрируйте новый ID.</string>
-    <string name="chart_start">60 с назад</string>
+    <string name="chart_start">2 мин назад</string>
     <string name="chart_now">Сейчас</string>
     <string name="connectivity_tests">Проверка подключений</string>
 </resources>
