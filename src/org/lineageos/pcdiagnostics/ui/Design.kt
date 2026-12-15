@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.round
 
 // The look shared by the PC apps (Files, Network manager, Task Manager, Diagnostics): a sidebar on the
 // window's container color, pages of big rounded cards with generous padding, tonal accents.
@@ -507,6 +508,9 @@ fun TonalLabel(text: String, accent: Accent, modifier: Modifier = Modifier) {
     )
 }
 
-/** A number that glides to its new value instead of jumping. */
+/**
+ * A number that glides to its new value instead of jumping. The pages show it as a whole number, so only a change
+ * of the whole number animates; a reading that moves it by a fraction redraws nothing (#351).
+ */
 @Composable
-fun animateNumber(target: Float): Float = animateFloatAsState(target, label = "number").value
+fun animateNumber(target: Float): Float = animateFloatAsState(round(target), label = "number").value

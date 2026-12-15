@@ -32,12 +32,22 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.round
 
 /** A line of a chart: points with x and y from 0 to 1 (y grows downwards, as on the screen) and its color. */
 data class UnitSeries(val points: List<Offset>, val color: Color)
 
 private const val GRID_STEPS = 4
 private const val FILL_ALPHA = 0.30f
+
+/**
+ * Bars move in steps of half a percent. Memory and battery change by a few bytes or a hundredth of a percent at
+ * every reading; a change too small to see must not start an animation, which redraws the screen for a few hundred
+ * milliseconds at the panel's refresh rate (#351).
+ */
+private const val BAR_STEPS = 200f
+
+private fun roundToBarStep(fraction: Float): Float = round(fraction.coerceIn(0f, 1f) * BAR_STEPS) / BAR_STEPS
 
 /**
  * Lines over time on a light grid, with the value axis on the left ([axisLabels], top to bottom) and the time
@@ -132,10 +142,10 @@ fun LegendChip(label: String, value: String, color: Color, modifier: Modifier = 
     }
 }
 
-/** A rounded bar on its track, filled up to [fraction]; it glides when the value changes. */
+/** A rounded bar on its track, filled up to [fraction]; it glides when the value changes by a visible step. */
 @Composable
 fun UsagePill(fraction: Float, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, height: Dp = 10.dp) {
-    val shown by animateFloatAsState(fraction.coerceIn(0f, 1f), label = "usage")
+    val shown by animateFloatAsState(roundToBarStep(fraction), label = "usage")
     Box(modifier.fillMaxWidth().height(height).clip(PILL_SHAPE).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         Box(Modifier.fillMaxWidth(shown).fillMaxHeight().clip(PILL_SHAPE).background(color))
     }
@@ -149,7 +159,7 @@ fun SegmentedPill(fractions: List<Float>, colors: List<Color>, modifier: Modifie
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         fractions.zip(colors).forEach { (fraction, color) ->
-            val shown by animateFloatAsState(fraction.coerceIn(0f, 1f), label = "segment")
+            val shown by animateFloatAsState(roundToBarStep(fraction), label = "segment")
             // A zero weight is not allowed: an empty segment keeps a sliver that the track's color hides.
             Box(Modifier.weight(shown.coerceAtLeast(MIN_WEIGHT)).fillMaxHeight().background(color.copy(alpha = 1f.takeIf { shown > MIN_WEIGHT } ?: 0f)))
         }

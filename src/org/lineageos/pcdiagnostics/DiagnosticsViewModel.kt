@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.stateIn
 import org.lineageos.pcdiagnostics.core.ArrayCells
 import org.lineageos.pcdiagnostics.core.BatteryInfo
 import org.lineageos.pcdiagnostics.core.BatteryRateTest
+import org.lineageos.pcdiagnostics.core.BatteryStatus
 import org.lineageos.pcdiagnostics.core.BatterySuite
 import org.lineageos.pcdiagnostics.core.CacheTest
 import org.lineageos.pcdiagnostics.core.ConnectivitySuite
@@ -42,7 +43,17 @@ enum class SuiteKind { CPU, MEMORY, STORAGE, BATTERY, CONNECTIVITY, INPUT, SPEAK
 
 enum class Page { OVERVIEW, CONNECTIVITY, INPUT, AUDIO, CAMERA, LOGS, GOOGLE_CERTIFICATION }
 
-/** What the cards show, read once a second while the screen is visible. */
+/**
+ * How often the cards are read while the overview or connectivity page is visible. Every new number glides to
+ * its value for a few hundred milliseconds, redrawing the screen at the panel's refresh rate, so the cards are
+ * read every few seconds, and less often on battery (#351).
+ */
+const val REFRESH_MILLIS = 3_000L
+private val REFRESH_MILLIS_BY_STATUS = mapOf(BatteryStatus.DISCHARGING to 6_000L)
+
+fun chooseRefreshMillis(battery: BatteryInfo?): Long = battery?.status?.let(REFRESH_MILLIS_BY_STATUS::get) ?: REFRESH_MILLIS
+
+/** What the cards show, read every [refreshMillis] while the screen is visible. */
 data class LiveReadings(
     val cpuModel: CpuModel = CpuModel("", 1),
     val cpuUsage: CpuUsage = CpuUsage.ZERO,
@@ -56,6 +67,8 @@ data class LiveReadings(
     val gpus: List<GpuReading> = emptyList(),
     /** Share of the CPUs' time in each idle state (C-state) since the last reading. */
     val cpuIdle: List<IdleShare> = emptyList(),
+    /** How long until the next reading: [chooseRefreshMillis] of this reading's battery. */
+    val refreshMillis: Long = REFRESH_MILLIS,
 )
 
 class DiagnosticsViewModel(application: Application) : AndroidViewModel(application) {
@@ -65,11 +78,14 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
     private val gpuMonitor = GpuMonitor()
     private val cpuIdleMonitor = CpuIdleMonitor()
 
+    // A StateFlow only emits a reading that differs from the last one, and the pages collect it with the
+    // lifecycle: nothing is read from 5 s after the app left the screen.
     val readings: StateFlow<LiveReadings> = flow {
         val model = system.readCpuModel()
         while (true) {
-            emit(readOnce(model))
-            delay(REFRESH_MILLIS)
+            val reading = readOnce(model)
+            emit(reading)
+            delay(reading.refreshMillis)
         }
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), LiveReadings())
 
@@ -103,19 +119,23 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun buildController(buildTests: () -> List<DiagnosticTest>) = SuiteController(viewModelScope, buildTests)
 
-    private fun readOnce(model: CpuModel): LiveReadings = LiveReadings(
-        cpuModel = model,
-        cpuUsage = system.readCpuTimes()?.let(cpuMonitor::onSample) ?: CpuUsage.ZERO,
-        cpuHistory = cpuMonitor.history,
-        cpuSpeedKhz = system.readCpuSpeedKhz(),
-        cpuMilliCelsius = system.readCpuMilliCelsius(),
-        memory = system.readMemory(),
-        storage = system.readStorage(),
-        battery = system.readBattery(),
-        network = networkReader.readSnapshot(),
-        gpus = gpuMonitor.onSample(system.readGpus()),
-        cpuIdle = cpuIdleMonitor.onSample(system.readCpuIdle()),
-    )
+    private fun readOnce(model: CpuModel): LiveReadings {
+        val battery = system.readBattery()
+        return LiveReadings(
+            cpuModel = model,
+            cpuUsage = system.readCpuTimes()?.let(cpuMonitor::onSample) ?: CpuUsage.ZERO,
+            cpuHistory = cpuMonitor.history,
+            cpuSpeedKhz = system.readCpuSpeedKhz(),
+            cpuMilliCelsius = system.readCpuMilliCelsius(),
+            memory = system.readMemory(),
+            storage = system.readStorage(),
+            battery = battery,
+            network = networkReader.readSnapshot(),
+            gpus = gpuMonitor.onSample(system.readGpus()),
+            cpuIdle = cpuIdleMonitor.onSample(system.readCpuIdle()),
+            refreshMillis = chooseRefreshMillis(battery),
+        )
+    }
 
     private fun buildBatteryTests(): List<DiagnosticTest> {
         val battery = system.readBattery() ?: return emptyList()
@@ -133,7 +153,6 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private companion object {
-        const val REFRESH_MILLIS = 1_000L
         const val STOP_TIMEOUT_MILLIS = 5_000L
         const val CHUNK_BYTES = 8 shl 20
         const val TASK_MANAGER_PACKAGE = "org.lineageos.pctaskmanager"

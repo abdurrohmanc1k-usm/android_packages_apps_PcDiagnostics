@@ -293,7 +293,7 @@
     <string name="google_guard_channel">Certificação do Google</string>
     <string name="google_guard_title">Os dados do Google foram redefinidos</string>
     <string name="google_guard_text">A atualização mudou o ID deste PC. Abra Diagnóstico > Certificação do Google e registre o novo ID.</string>
-    <string name="chart_start">Há 60 s</string>
+    <string name="chart_start">Há 2 min</string>
     <string name="chart_now">Agora</string>
     <string name="connectivity_tests">Testes de conexão</string>
 </resources>

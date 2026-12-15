@@ -42,7 +42,8 @@ import org.lineageos.pcdiagnostics.core.GpuReading
 import org.lineageos.pcdiagnostics.core.GpuVendor
 import org.lineageos.pcdiagnostics.core.IdleShare
 
-private const val HISTORY_CAPACITY = 60
+/** The CPU charts' span: as many readings as fit in two minutes at the current refresh interval. */
+private const val CHART_MILLIS = 120_000L
 private val AXIS_STEPS = listOf(100, 50, 0)
 
 /** The device, a summary row, then battery (when there is one), CPU, memory and storage with their live numbers and tests. */
@@ -95,7 +96,7 @@ private fun SummaryStats(readings: LiveReadings) {
     val cards = buildList<@Composable (Modifier) -> Unit> {
         add { modifier ->
             StatCard(stringResource(R.string.cpu_title), stringResource(R.string.percent_value, cpu.roundToInt()), Icons.Outlined.DeveloperBoard, Accent.PRIMARY, modifier) {
-                Sparkline(buildUnitPoints(readings.cpuHistory.map { it.totalPercent }), colors.primary)
+                Sparkline(buildUnitPoints(readings.cpuHistory.map { it.totalPercent }, readings.refreshMillis), colors.primary)
             }
         }
         add { modifier ->
@@ -280,8 +281,8 @@ private fun CpuCard(readings: LiveReadings, suite: SuiteController) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     AreaChart(
                         listOf(
-                            UnitSeries(buildUnitPoints(readings.cpuHistory.map { it.userPercent }), colors.primary),
-                            UnitSeries(buildUnitPoints(readings.cpuHistory.map { it.systemPercent }), colors.tertiary),
+                            UnitSeries(buildUnitPoints(readings.cpuHistory.map { it.userPercent }, readings.refreshMillis), colors.primary),
+                            UnitSeries(buildUnitPoints(readings.cpuHistory.map { it.systemPercent }, readings.refreshMillis), colors.tertiary),
                         ),
                         axisLabels = AXIS_STEPS.map { stringResource(R.string.percent_value, it) },
                         timeLabels = listOf(stringResource(R.string.chart_start), stringResource(R.string.chart_now)),
@@ -345,6 +346,6 @@ private fun AmountCard(
     )
 }
 
-/** Percent values as chart points, newest on the right. */
-private fun buildUnitPoints(values: List<Double>): List<Offset> =
-    ChartScale(HISTORY_CAPACITY, maxValue = 100.0).buildPoints(values).map { Offset(it.x, it.y) }
+/** Percent values read every [refreshMillis] as chart points, newest on the right. */
+private fun buildUnitPoints(values: List<Double>, refreshMillis: Long): List<Offset> =
+    ChartScale((CHART_MILLIS / refreshMillis).toInt(), maxValue = 100.0).buildPoints(values).map { Offset(it.x, it.y) }

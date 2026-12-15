@@ -12,6 +12,11 @@ and its cards in one or two columns; the overview starts with summary cards (CPU
 memory, storage and, when there is one, the battery). Test results show as colored status labels (green
 passed, tertiary warning, red failed) in the wallpaper's palette, light or dark.
 
+The live numbers are read every 3 s (every 6 s on battery) and only while the overview or connectivity page is on
+screen. A number or bar glides to its new value only when the change shows: whole percents for the numbers, half a
+percent for the bars. Each glide redraws the screen at the panel's refresh rate for a few hundred milliseconds, so a
+reading that changes nothing visible costs no frames (#351).
+
 - **Overview**: the device model and Android version, then one card each for
   - **Battery** (only when the PC has one): level, status (charging, on battery, fully charged), time to
     empty or to full, design capacity, health (full charge against design), cycle count, current, power in watts and
@@ -21,7 +26,7 @@ passed, tertiary warning, red failed) in the wallpaper's palette, light or dark.
     maximum), idle share (RC6 or gtidle), temperature and power; "Suspended" when the GPU is powered down.
     Values the driver does not report are left out.
   - **CPU idle states**: share of the CPUs' time in each C-state since the last reading.
-  - **CPU usage**: model and threads, a 60-second user/system chart, current usage, temperature and speed.
+  - **CPU usage**: model and threads, a two-minute user/system chart, current usage, temperature and speed.
     Tests: stress (every core runs the same computation for 20 s; every result must match), cache
     (cache-sized buffers written and read back in line order), floating point (identities and a bit-exact
     fingerprint per round) and prime search (sieve against the known prime counts).
@@ -138,6 +143,8 @@ The zip holds:
 | `dumpsys-wifi.txt`, `dumpsys-bluetooth.txt` | `dumpsys wifi`, `dumpsys bluetooth_manager` |
 | `dumpsys-alarm.txt`, `dumpsys-deviceidle.txt`, `dumpsys-suspend.txt`, `dumpsys-power.txt` | `dumpsys alarm` (pending alarms, next wakeup alarm, top wakeup alarms by package and tag), `dumpsys deviceidle`, `dumpsys suspend_control_internal`, `dumpsys power` (wake locks, wake and sleep reasons), to see what wakes the PC from sleep or keeps it awake |
 | `power.txt` | a snapshot of what draws power: every `/sys/class/power_supply` entry (type, online, status, power_now, current_now, voltage_now, energy_now, capacity), each cpufreq `policy*` (driver, governor, energy_performance_preference, min and max frequency), `amd_pstate/status`, `intel_pstate/status` and `no_turbo`, the `pcie_aspm` policy, `platform_profile`, every PCI device's class, ids, `power/control`, `power/runtime_status` and `link/l1_aspm`, every USB device's ids, `power/control` and `power/runtime_status`, amdgpu's `panel_power_savings` of each `card*-eDP-*` connector, each card's `gpu_busy_percent`, `mem_sleep` and the cpuidle driver and governor, every CPU's idle states (`cpu*/cpuidle/state*` name, time, usage), every file of `/sys/power/suspend_stats` (attempts, failures, the last failed device, hardware sleep time), how long the PC reached its low power state (Intel's `low_power_idle_*_residency_us`, and from debugfs when it can be read `amd_pmc/s0ix_stats`, `pmc_core/slp_s0_residency_usec` and `package_cstate_show`), the `amd_pmc` devices' SMU firmware, the GPU clocks (amdgpu's `pp_dpm_sclk`, `mclk`, `fclk`, `socclk` with the current level marked `*` and `power_dpm_force_performance_level`, i915's `gt_*_freq_mhz`, xe's `freq0` current and actual), every connector's status and modes, the mode each CRTC drives now and the connector it feeds (debugfs `dri/N/state`), and `dumpsys cpuinfo`. Multi-line files are on one line, joined by ` \| ` |
+| `dumpsys-surfaceflinger.txt` | `dumpsys SurfaceFlinger` (layers, composition, refresh rate) |
+| `display.txt` | what keeps the screen busy while the PC looks idle: the visible windows (`dumpsys window visible`), `dumpsys gfxinfo` of each package with a visible window (up to five), `dumpsys SurfaceFlinger --latency` of the top app's layers (`package/activity#id` in `dumpsys SurfaceFlinger --list`, up to four: refresh period, then each recent frame's desired, actual and ready times), amdgpu's panel self refresh and panel replay of each `eDP-*` connector from debugfs (`dri/N/eDP-*/psr_capability`, `psr_state`, `psr_residency`, `replay_*`) with the `dcfeaturemask` and `dcdebugmask` parameters, and each card's GPU load sampled every second for ten seconds (amdgpu's `gpu_busy_percent`, i915's `rc6_residency_ms`, xe's `gtidle/idle_residency_ms`); without any of those files the save does not wait |
 | `wakeup-sources.txt` | `/sys/kernel/debug/wakeup_sources` when it can be read; else every `/sys/class/wakeup` entry: name, active_count, event_count, wakeup_count, total_time_ms, last_change_ms |
 | `rtc.txt` | `/proc/driver/rtc` and `/sys/class/rtc/rtc0/wakealarm` (the alarm set in the RTC, `(none)` when empty) |
 | `wakeup-reasons.txt` | `/sys/kernel/wakeup_reasons/last_resume_reason` and `last_suspend_time`, when the kernel has them |
@@ -218,7 +225,8 @@ the ID could not be read.
   - `LogCollectors.kt`: `LogCollectors` (the files in order, from `LogSources`: sysfs and proc roots,
     commands, the app's radio and build fields), `SysfsTable` (`PCI`, `USB`, `NET`, `RFKILL`: one line per
     sysfs entry with its attributes and driver).
-- `src/`: `DiagnosticsViewModel` (readings once a second while visible, one `SuiteController` per card,
+- `src/`: `DiagnosticsViewModel` (readings every 3 s while the overview or connectivity page is visible, every 6 s
+  on battery; the StateFlow drops a reading equal to the last one, one `SuiteController` per card,
   and one bench per device page), `SystemSource`, `NetworkReader`/`AndroidNetworkProbe`,
   `HardwareSummaryProvider` (Settings > About summaries), `InputBench`/`InputReader`,
   `AudioBench`/`AudioReader` (`AndroidTonePlayer`, `AndroidSoundRecorder`), `CameraBench`/`CameraReader`

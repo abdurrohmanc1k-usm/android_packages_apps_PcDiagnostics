@@ -153,7 +153,8 @@ class LogCollectorsTest {
             listOf(
                 "logcat.txt", "kernel.txt", "getprop.txt", "modules.txt", "pci.txt", "usb.txt", "network.txt", "sound.txt",
                 "dumpsys-wifi.txt", "dumpsys-bluetooth.txt", "dumpsys-alarm.txt", "dumpsys-deviceidle.txt", "dumpsys-suspend.txt",
-                "dumpsys-power.txt", "power.txt", "wakeup-sources.txt", "rtc.txt", "wakeup-reasons.txt", "build.txt", "boots.txt",
+                "dumpsys-power.txt", "power.txt", "dumpsys-surfaceflinger.txt", "display.txt", "wakeup-sources.txt", "rtc.txt",
+                "wakeup-reasons.txt", "build.txt", "boots.txt",
             ),
             names,
         )
@@ -177,6 +178,8 @@ class LogCollectorsTest {
                 listOf("dumpsys", "suspend_control_internal"),
                 listOf("dumpsys", "power"),
                 listOf("dumpsys", "cpuinfo"),
+                listOf("dumpsys", "SurfaceFlinger"),
+                listOf("dumpsys", "window", "visible"),
             ),
             runner.commands,
         )

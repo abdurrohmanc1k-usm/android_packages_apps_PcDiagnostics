@@ -79,6 +79,7 @@ class SysfsTable(private val attributes: List<String>, private val driverLink: S
  * Where the logs come from: the sysfs and proc roots (`/sys` and `/proc` on the device), the commands, and what
  * the app reads from Android (radios as WifiManager and BluetoothAdapter report them, build fields).
  * [bootLogs] is where the system keeps the logs of the last starts (a folder per start, boot-1 is this one).
+ * [sleep] waits between the GPU load samples.
  */
 class LogSources(
     val sysfs: File,
@@ -87,6 +88,7 @@ class LogSources(
     val readRadios: () -> List<Pair<String, String>>,
     val readBuild: () -> List<Pair<String, String>>,
     val bootLogs: File,
+    val sleep: (millis: Long) -> Unit = Thread::sleep,
 )
 
 /** The files of the logs zip, in order. */
@@ -114,6 +116,8 @@ object LogCollectors {
         buildCommandPart("dumpsys-suspend.txt", sources.runner, listOf("dumpsys", "suspend_control_internal")),
         buildCommandPart("dumpsys-power.txt", sources.runner, listOf("dumpsys", "power")),
         buildTextPart("power.txt") { buildPowerReport(sources) },
+        buildCommandPart("dumpsys-surfaceflinger.txt", sources.runner, listOf("dumpsys", "SurfaceFlinger")),
+        buildTextPart("display.txt") { buildDisplayReport(sources) },
         buildTextPart("wakeup-sources.txt") { readWakeupSources(sources) },
         buildTextPart("rtc.txt") { buildRtcReport(sources) },
         buildTextPart("wakeup-reasons.txt") { buildWakeupReasonsReport(sources) },
@@ -259,7 +263,7 @@ object LogCollectors {
             "gpu_clocks" to { describeFiles(File(sources.sysfs, "class/drm"), GPU_CLOCK_FILES) { DRM_CARD.matches(it) } },
             "drm_modes" to { describeFiles(File(sources.sysfs, "class/drm"), CONNECTOR_FILES) { DRM_CONNECTOR.matches(it) } },
             "drm_current_mode" to { readDriStates(File(sources.sysfs, "kernel/debug/dri")) },
-            "dumpsys cpuinfo" to { ByteArrayOutputStream().also { sources.runner.run(listOf("dumpsys", "cpuinfo"), it) }.toString() },
+            "dumpsys cpuinfo" to { runToText(sources.runner, listOf("dumpsys", "cpuinfo")) },
         ),
     )
 
@@ -294,12 +298,13 @@ object LogCollectors {
      * The mode each CRTC drives now and the connector it feeds, from debugfs' atomic state (`mode: "2560x1600": 120
      * ...`, the name then the refresh rate). Sysfs only lists the modes a connector offers.
      */
-    private fun readDriStates(dri: File): String {
-        val minors = dri.listFiles()?.filter { DRI_MINOR.matches(it.name) }?.sortedBy { it.name.toInt() } ?: throw FileNotFoundException("${dri.path} cannot be listed")
-        return minors.joinToString("") { minor ->
-            "dri/${minor.name}\n${readOrExplain { selectStateBlocks(File(minor, "state").readLines()) }}"
-        }.ifEmpty { NONE }
-    }
+    private fun readDriStates(dri: File): String = listDriMinors(dri).joinToString("") { minor ->
+        "dri/${minor.name}\n${readOrExplain { selectStateBlocks(File(minor, "state").readLines()) }}"
+    }.ifEmpty { NONE }
+
+    /** debugfs' DRM minors (`dri/0`, `dri/128`), in order. */
+    private fun listDriMinors(dri: File): List<File> =
+        dri.listFiles()?.filter { DRI_MINOR.matches(it.name) }?.sortedBy { it.name.toInt() } ?: throw FileNotFoundException("${dri.path} cannot be listed")
 
     // A block is an unindented line (a plane, a CRTC, a connector) and the indented lines after it.
     private fun selectStateBlocks(lines: List<String>): String {
@@ -308,6 +313,100 @@ object LogCollectors {
             if (!line.startsWith("\t") && !line.startsWith(" ")) isKept = DRI_STATE_BLOCKS.any(line::startsWith)
             isKept
         }.joinToString("") { "$it\n" }.ifEmpty { NONE }
+    }
+
+    private val VISIBLE_WINDOWS = listOf("dumpsys", "window", "visible")
+    private val SURFACE_FLINGER_LAYERS = listOf("dumpsys", "SurfaceFlinger", "--list")
+    private val WINDOW_START = Regex("""(?m)^\s*Window #[0-9]+ """)
+    private val WINDOW_PACKAGE = Regex(""" package=(\S+)""")
+    /** `RequestedLayerState{name parentId=3 z=1}`: the name ends at the first field or at the closing brace. */
+    private val LAYER_NAME = Regex("""^RequestedLayerState\{(.+?)(?: parentId=| relativeParentId=| mirrorId=| !handle| z=| layerStack=|\}$)""")
+    private const val MAX_GFXINFO_PACKAGES = 5
+    private const val MAX_LATENCY_LAYERS = 4
+
+    /** amdgpu's panel self refresh (PSR) and panel replay of each built-in panel, from debugfs. */
+    private val PANEL_REFRESH_FILES = listOf(
+        "psr_capability", "psr_state", "psr_residency", "replay_capability", "replay_state", "replay_residency",
+    )
+    /** amdgpu's display feature and debug masks: PSR and replay can be turned off there. */
+    private val AMDGPU_DC_PARAMETERS = listOf("module/amdgpu/parameters/dcfeaturemask", "module/amdgpu/parameters/dcdebugmask")
+
+    /** amdgpu's load (%), i915's and xe's time in their idle state (ms): the GPU's work, sample by sample. */
+    private val GPU_LOAD_FILES = listOf(
+        "device/gpu_busy_percent",
+        "gt/gt0/rc6_residency_ms",
+        "power/rc6_residency_ms",
+        "device/tile0/gt0/gtidle/idle_residency_ms",
+    )
+    private const val GPU_LOAD_SAMPLES = 11
+    private const val GPU_LOAD_INTERVAL_MILLIS = 1_000L
+
+    /**
+     * What keeps the screen busy while the PC looks idle (#351): the visible windows, each visible app's frame
+     * statistics, the frame times SurfaceFlinger keeps for the top app's layers, the panel's self refresh and the
+     * GPU's load over ten seconds.
+     */
+    private fun buildDisplayReport(sources: LogSources): String {
+        val windows = runCatching { runToText(sources.runner, VISIBLE_WINDOWS) }
+        val visible = windows.map(::findVisibleWindows).getOrDefault(emptyList())
+        val packages = visible.map { it.packageName }.distinct().take(MAX_GFXINFO_PACKAGES)
+        val topApp = visible.firstOrNull { it.isApp }?.packageName
+        return formatSections(
+            listOf<Pair<String, () -> String>>("dumpsys window visible" to { windows.getOrThrow() }) +
+                packages.map { name -> "dumpsys gfxinfo $name" to { runToText(sources.runner, listOf("dumpsys", "gfxinfo", name)) } } +
+                listOf(
+                    "SurfaceFlinger --latency (top app: ${topApp ?: "none"})" to { readLayerLatency(sources.runner, topApp) },
+                    "panel_self_refresh" to { readPanelSelfRefresh(File(sources.sysfs, "kernel/debug/dri")) },
+                    "amdgpu dc parameters" to { formatFields(AMDGPU_DC_PARAMETERS.map { it to readValueOrNone(File(sources.sysfs, it)) }) },
+                    "gpu load, every ${GPU_LOAD_INTERVAL_MILLIS / 1000} s" to { sampleGpuLoad(sources) },
+                ),
+        )
+    }
+
+    private fun runToText(runner: CommandRunner, command: List<String>): String =
+        ByteArrayOutputStream().also { runner.run(command, it) }.toString()
+
+    private class VisibleWindow(val packageName: String, val isApp: Boolean)
+
+    /** The windows of `dumpsys window visible`, top first; an app's window names its activity. */
+    private fun findVisibleWindows(dump: String): List<VisibleWindow> = dump.split(WINDOW_START).drop(1).mapNotNull { block ->
+        WINDOW_PACKAGE.find(block)?.let { VisibleWindow(it.groupValues[1], "mActivityRecord=" in block) }
+    }
+
+    /**
+     * `dumpsys SurfaceFlinger --latency` of the app's layers (named `package/activity#id`): the refresh period (ns),
+     * then each recent frame's desired present, actual present and ready times.
+     */
+    private fun readLayerLatency(runner: CommandRunner, packageName: String?): String {
+        packageName ?: return NONE
+        val layers = runToText(runner, SURFACE_FLINGER_LAYERS).lineSequence()
+            .mapNotNull { LAYER_NAME.find(it.trim())?.groupValues?.get(1) }
+            .filter { it.startsWith("$packageName/") }
+            .distinct().take(MAX_LATENCY_LAYERS).toList()
+        return layers.joinToString("") { layer ->
+            "$layer\n${readOrExplain { runToText(runner, listOf("dumpsys", "SurfaceFlinger", "--latency", layer)) }}"
+        }.ifEmpty { NONE }
+    }
+
+    /** `eDP-1/psr_state: 1` for each built-in panel of each DRM minor. */
+    private fun readPanelSelfRefresh(dri: File): String = listDriMinors(dri).joinToString("") { minor ->
+        "dri/${minor.name}\n${readOrExplain { describeFiles(minor, PANEL_REFRESH_FILES) { it.startsWith("eDP-") } }}"
+    }.ifEmpty { NONE }
+
+    /**
+     * The GPU load files every second for ten seconds, a line per sample (`+3 s: card1/device/gpu_busy_percent=2`).
+     * Without any, nothing is sampled and the save does not wait.
+     */
+    private fun sampleGpuLoad(sources: LogSources): String {
+        val drm = File(sources.sysfs, "class/drm")
+        val cards = drm.listFiles()?.filter { DRM_CARD.matches(it.name) }?.sortedBy { it.name } ?: throw FileNotFoundException("${drm.path} cannot be listed")
+        val files = cards.flatMap { card -> GPU_LOAD_FILES.map { File(card, it) } }.filter { readJoined(it) != null }
+        files.ifEmpty { return NONE }
+        return (0 until GPU_LOAD_SAMPLES).joinToString("") { index ->
+            index.takeIf { it > 0 }?.let { sources.sleep(GPU_LOAD_INTERVAL_MILLIS) }
+            val values = files.joinToString(" ") { "${it.relativeTo(drm).path}=${readJoined(it) ?: NONE.trim()}" }
+            "+${index * GPU_LOAD_INTERVAL_MILLIS / 1000} s: $values\n"
+        }
     }
 
     private fun buildNetworkReport(sources: LogSources) = formatSections(
