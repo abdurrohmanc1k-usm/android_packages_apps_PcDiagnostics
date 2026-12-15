@@ -59,7 +59,9 @@ passed, tertiary warning, red failed) in the wallpaper's palette, light or dark.
   fetches Apple's firmware and sensor files (about 18 MB, checked against pinned SHA-256 sums) and starts the
   camera, and the page follows `vendor.pc.facetimehd.state` (`missing`, `downloading`, `installed`, `failed`).
   The properties are served by `device/pc/pc_x86_64` (`rootdir/pc-facetimehd-firmware.sh`).
-- **Logs**: saves the system logs to a zip file for a bug report (see "Saving logs for a bug report").
+- **Logs**: saves the system logs to a zip file for a bug report (see "Saving logs for a bug report"). The **Sleep trace**
+  switch (shown when the kernel has `/sys/power/pm_trace`) sets `persist.sys.pc.pm_trace`, for a PC that freezes while
+  it goes to sleep or wakes up (see "Sleep trace").
 - **Google certification** (Google apps edition only): shows the device ID (GSF) of the person using the PC and,
   when it is another user, the system's, each with a Copy button, a button that opens
   `https://www.google.com/android/uncertified` in the browser, and the steps to register the ID so the Play
@@ -139,13 +141,16 @@ The zip holds:
 | `rtc.txt` | `/proc/driver/rtc` and `/sys/class/rtc/rtc0/wakealarm` (the alarm set in the RTC, `(none)` when empty) |
 | `wakeup-reasons.txt` | `/sys/kernel/wakeup_reasons/last_resume_reason` and `last_suspend_time`, when the kernel has them |
 | `build.txt` | fingerprint, display id, type, Android version, SDK, security patch, model, kernel version and `/proc/version` |
-| `boots/boot-1/` to `boots/boot-3/` | the logs the system keeps of the last three starts (`/metadata/pc-logs`, boot-1 is the current one): `kernel.txt` (the kernel's, from the start), `logcat.txt*`, and `pstore/` after a kernel panic; `boots.txt` instead when there are none to read |
+| `boots/boot-1/` to `boots/boot-3/` | the logs the system keeps of the last three starts (`/metadata/pc-logs`, boot-1 is the current one): `kernel.txt` (the kernel's, from the start), `logcat.txt*`, `pstore/` after a kernel panic, `pm-trace.on` in a start that had the sleep trace on and `pm-trace.txt` in the start before this one when it did (see "Sleep trace"); `boots.txt` instead when there are none to read |
+| `acpi/dsdt.dat`, `acpi/ssdt1.dat`, ... | the firmware's ACPI tables that describe the devices (DSDT, every SSDT, `dynamic_ssdtN.dat` for those loaded at run time), copied at each start by `device/pc/pc_x86_64`'s `pc-bootlog.sh` into `/metadata/pc-logs/acpi` (only root can read `/sys/firmware/acpi/tables`); unchanged, since the privacy filter would damage binary files, and named as `acpidump -b` names them, so `iasl -d dsdt.dat ssdt*.dat` decompiles them. Other tables are left out (MSDM holds a Windows key). Absent on a system that does not copy them |
 
-With **Hide personal information** on, every file is filtered line by line (`Redactor`, so a big logcat never
+With **Hide personal information** on, every file but the ACPI tables is filtered line by line (`Redactor`, so a big logcat never
 sits in memory) and the zip gets a `README-privacy.txt`. Masked: email addresses (`[email]`), account names in
 `Account {name=..., type=...}` and at the end of sync wake lock tags `*sync*/authority/type/name` (`[account]`),
-`Location[...]` dumps, coordinate pairs and `lat=`/`lon=` fields
-(`[location]`), Wi-Fi names (`[ssid-1a2b]`: after an `ssid`/`SSID` key in any form, quoted or not, in saved network
+`Location[...]` and geocoder `Address[...]` dumps, `lat=`/`lon=` fields and, on lines that speak of a place
+(`Location`, `onLocationChanged`, `LatLng`, `latitude`, `lat/lng`, `Geocoder`, `geo:`, `GPS`, `GNSS`, or a location
+already masked), pairs of decimals with 4 or more places (`[location]`; elsewhere such pairs are volumes, refresh
+rates, ratios or memory figures, as in `volumes [0.5011872, 0.5011872]`, and stay), Wi-Fi names (`[ssid-1a2b]`: after an `ssid`/`SSID` key in any form, quoted or not, in saved network
 keys such as `"name"WPA_PSK`, in WifiScoreCard and RSSI lines, next to a BSSID, in the `name:BSSID` lists of the
 "Networks filtered out due to ..." lines, in the scan results table, in Wi-Fi picker entries and Passpoint lines),
 names of devices on the network from mDNS and cast records (`[name-1a2b]`), every MAC-looking token with `:`,
@@ -160,6 +165,18 @@ Every file is best effort: a collector that fails keeps what it wrote and its er
 in its own file, and the other files are still written. Only a destination that fails (a USB drive pulled
 out, a full disk) stops the save with "Could not save the logs.". The driver is the name the `driver` link
 points to, `none` when nothing is bound.
+
+### Sleep trace
+
+For a PC that freezes while it goes to sleep or wakes up, where nothing reaches the logs because the system is
+already frozen. The switch sets `persist.sys.pc.pm_trace` (`true` or `false`; SELinux type `pc_sleep_settings_prop`,
+which this app may set), and `device/pc/pc_x86_64`'s `pc-wakeup.sh` turns the kernel's `pm_trace` on: every device
+the kernel suspends or resumes leaves a hash in the RTC, which a hard reset keeps. After the freeze, the person
+restarts and saves the logs: `boots/boot-2/pm-trace.txt` says whether that start stopped in a sleep or a wake, the
+source line and the devices the next start's kernel matched to the hash ("hash matches"), and the drivers in
+`/sys/power/pm_trace_dev_match`. While it is on, sleep and wake are slower (devices suspend one at a time) and the
+clock stops counting the time spent asleep; the system sets it from the network after each wake. The device tree's
+README has the details.
 
 ## Permissions
 

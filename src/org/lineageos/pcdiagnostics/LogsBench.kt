@@ -2,7 +2,9 @@ package org.lineageos.pcdiagnostics
 
 import android.app.Application
 import android.net.Uri
+import android.os.SystemProperties
 import android.util.Log
+import java.io.File
 import java.io.FileNotFoundException
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +36,23 @@ class LogsBench(private val application: Application, private val scope: Corouti
         _hidePersonal.value = hide
     }
 
+    /**
+     * The sleep trace (#326): device/pc/pc_x86_64's pc-wakeup.sh turns the kernel's pm_trace on with this property, and
+     * the boot after a PC froze in a sleep or a wake writes the device it stopped at into boots/boot-2/pm-trace.txt.
+     * Offered only when the kernel has pm_trace.
+     */
+    val canTraceSleep: Boolean = File(PM_TRACE).exists()
+
+    private val _sleepTrace = MutableStateFlow(readSleepTrace())
+    val sleepTrace: StateFlow<Boolean> = _sleepTrace.asStateFlow()
+
+    fun setSleepTrace(on: Boolean) {
+        runCatching { SystemProperties.set(SLEEP_TRACE, on.toString()) }.onFailure { Log.w(TAG, "Could not set $SLEEP_TRACE", it) }
+        _sleepTrace.value = readSleepTrace()
+    }
+
+    private fun readSleepTrace() = SystemProperties.getBoolean(SLEEP_TRACE, false)
+
     fun buildFileName() = LogBundle.buildFileName(LocalDateTime.now())
 
     fun save(uri: Uri) {
@@ -58,6 +77,8 @@ class LogsBench(private val application: Application, private val scope: Corouti
 
     private companion object {
         const val TAG = "PcDiagnosticsLogs"
+        const val SLEEP_TRACE = "persist.sys.pc.pm_trace"
+        const val PM_TRACE = "/sys/power/pm_trace"
         val RESULTS = mapOf(true to LogSaveStatus.SAVED, false to LogSaveStatus.FAILED)
     }
 }

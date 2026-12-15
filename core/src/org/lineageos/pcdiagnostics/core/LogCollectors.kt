@@ -69,6 +69,8 @@ object LogCollectors {
     private val KERNEL_LOGCAT = listOf("logcat", "-d", "-b", "kernel")
     private val DMESG = listOf("dmesg")
     private const val NONE = "(none)\n"
+    /** The firmware's ACPI tables, beside the boot folders (device/pc/pc_x86_64's pc-bootlog.sh copies them each start). */
+    private const val ACPI = "acpi"
 
     fun build(sources: LogSources): List<LogPart> = listOf(
         buildCommandPart("logcat.txt", sources.runner, LOGCAT),
@@ -89,16 +91,23 @@ object LogCollectors {
         buildTextPart("rtc.txt") { buildRtcReport(sources) },
         buildTextPart("wakeup-reasons.txt") { buildWakeupReasonsReport(sources) },
         buildTextPart("build.txt") { formatFields(sources.readBuild() + ("/proc/version" to readProcVersion(sources))) },
-    ) + buildBootParts(sources.bootLogs)
+    ) + buildBootParts(sources.bootLogs) + buildAcpiParts(File(sources.bootLogs, ACPI))
 
     /** The files of every start, as `boots/boot-2/kernel.txt`; when there are none, why. */
     private fun buildBootParts(folder: File): List<LogPart> =
-        findFiles(folder).map { buildFilePart("boots/${it.relativeTo(folder).path}", it) }
+        findFiles(folder).filterNot { it.startsWith(File(folder, ACPI)) }.map { buildFilePart("boots/${it.relativeTo(folder).path}", it) }
             .ifEmpty { listOf(buildTextPart("boots.txt") { "No logs of earlier starts in ${folder.path}\n" }) }
+
+    /**
+     * The DSDT and SSDTs as `acpi/dsdt.dat`, `acpi/ssdt1.dat`, unchanged so that `iasl -d` reads them: binary tables,
+     * which the privacy filter would only damage. None on a system that does not copy them.
+     */
+    private fun buildAcpiParts(folder: File): List<LogPart> = findFiles(folder).map { buildFilePart("acpi/${it.name}", it, raw = true) }
 
     private fun findFiles(folder: File): List<File> = folder.walkTopDown().filter(File::isFile).sortedBy { it.path }.toList()
 
-    private fun buildFilePart(fileName: String, file: File) = LogPart(fileName) { out -> file.inputStream().use { it.copyTo(out) } }
+    private fun buildFilePart(fileName: String, file: File, raw: Boolean = false) =
+        LogPart(fileName, raw) { out -> file.inputStream().use { it.copyTo(out) } }
 
     private fun readProcVersion(sources: LogSources) = readOrExplain { File(sources.proc, "version").readText() }.trim()
 
