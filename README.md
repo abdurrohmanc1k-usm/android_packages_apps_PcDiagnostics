@@ -182,9 +182,11 @@ which this app may set), and `device/pc/pc_x86_64`'s `pc-wakeup.sh` turns the ke
 the kernel suspends or resumes leaves a hash in the RTC, which a hard reset keeps. After the freeze, the person
 restarts and saves the logs: `boots/boot-2/pm-trace.txt` says whether that start stopped in a sleep or a wake, the
 source line and the devices the next start's kernel matched to the hash ("hash matches"), and the drivers in
-`/sys/power/pm_trace_dev_match`. While it is on, sleep and wake are slower (devices suspend one at a time) and the
-clock stops counting the time spent asleep; the system sets it from the network after each wake. The device tree's
-README has the details.
+`/sys/power/pm_trace_dev_match`. While it is on, sleep and wake are slower (devices suspend one at a time), the
+kernel sets no RTC wake alarm, so alarms and reminders do not wake the PC from sleep, and the clock stops counting the
+time spent asleep; the system sets it from the network after each wake, and after a freeze the clock is wrong until
+then. The hint asks the person to turn the switch off once the logs are saved. The device tree's README has the
+details.
 
 ## Permissions
 
