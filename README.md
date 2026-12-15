@@ -237,7 +237,7 @@ the ID could not be read.
 
 ```sh
 core/run_tests.sh                        # JUnit tests of core/, with external/kotlinc and JUnit from prebuilts
-python3 -m unittest discover -s tests    # UI strings (three languages, same placeholders, no em dash), Settings rows, runtime permissions in the manifest, privileged permissions allowlisted
+python3 -m unittest discover -s tests    # UI strings (four languages, same placeholders, no em dash), Settings rows, runtime permissions in the manifest, privileged permissions allowlisted
 tools/typecheck.sh                       # compiles core + Compose UI against the prebuilts, CameraX and the Bluetooth module included (needs a previous build's out/)
 ```
 
