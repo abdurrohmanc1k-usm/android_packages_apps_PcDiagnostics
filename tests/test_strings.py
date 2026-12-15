@@ -1,11 +1,11 @@
-"""UI texts: every string in both languages, the same placeholders, and never an em dash."""
+"""UI texts: every string in all languages, the same placeholders, and never an em dash."""
 import re
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 RES = Path(__file__).resolve().parents[1] / "res"
-LANGUAGES = ("values", "values-pt", "values-es")
+LANGUAGES = ("values", "values-pt", "values-es", "values-ru")
 
 
 def read_strings(folder):
@@ -14,8 +14,9 @@ def read_strings(folder):
 
 class StringsTest(unittest.TestCase):
     def test_both_languages_have_the_same_strings(self):
-        english, portuguese, spanish = (read_strings(f) for f in LANGUAGES)
+        english, portuguese, spanish, russian = (read_strings(f) for f in LANGUAGES)
         self.assertEqual(set(english), set(portuguese))
+        self.assertEqual(set(english), set(russian))
         # Spanish so far covers only the Google certification page; the rest falls back to English.
         self.assertLessEqual(set(spanish), set(english))
 
