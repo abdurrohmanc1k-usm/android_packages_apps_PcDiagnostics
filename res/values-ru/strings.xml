@@ -280,7 +280,7 @@
     <string name="google_cert_step_3">Вставьте ID, пройдите проверку и нажмите «Зарегистрировать».</string>
     <string name="google_cert_step_4">Подождите несколько минут и перезагрузите ПК.</string>
     <string name="google_cert_step_5">Если Play Маркет всё равно не работает, повторите с системным ID.</string>
-    <string name="google_cert_changes">ID меняется при сбросе данных или переустановке системы — тогда его нужно зарегистрировать заново.</string>
+    <string name="google_cert_changes">ID меняется при сбросе данных или переустановке системы, тогда его нужно зарегистрировать заново.</string>
     <string name="google_cert_reset">Сбросить данные Google</string>
     <string name="google_cert_cancel">Отмена</string>
     <string name="google_cert_reset_description">Очищает данные сервисов Google Play, Play Маркета и Services Framework, а также запрашивает у Google новый ID.</string>
