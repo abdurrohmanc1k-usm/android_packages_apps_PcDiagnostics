@@ -66,6 +66,12 @@ class SysfsTable(private val attributes: List<String>, private val driverLink: S
         val PANEL_POWER = SysfsTable(listOf("amdgpu/panel_power_savings"))
 
         val GPU_BUSY = SysfsTable(listOf("device/gpu_busy_percent"))
+
+        /** A CPU's idle states: how long it spent in each (µs) and how often it went there. */
+        val CPUIDLE_STATE = SysfsTable(listOf("name", "time", "usage"))
+
+        /** AMD's power management controller (amd_pmc): the SMU firmware that runs s0ix. */
+        val AMD_PMC = SysfsTable(listOf("smu_fw_version", "smu_program"))
     }
 }
 
@@ -185,28 +191,124 @@ object LogCollectors {
         "devices/system/cpu/intel_pstate/no_turbo",
         "module/pcie_aspm/parameters/policy",
         "firmware/acpi/platform_profile",
+        "power/mem_sleep",
+        "devices/system/cpu/cpuidle/current_driver",
+        "devices/system/cpu/cpuidle/current_governor",
     )
+
+    /**
+     * How long the PC really reached its low power state while asleep or idle: Intel's LPIT counters, and what
+     * debugfs keeps when it is mounted and readable (AMD's s0ix statistics from the SMU, Intel's SLP_S0 residency).
+     */
+    private val S0IX_FILES = listOf(
+        "devices/system/cpu/cpuidle/low_power_idle_system_residency_us",
+        "devices/system/cpu/cpuidle/low_power_idle_cpu_residency_us",
+        "kernel/debug/amd_pmc/s0ix_stats",
+        "kernel/debug/pmc_core/slp_s0_residency_usec",
+        "kernel/debug/pmc_core/package_cstate_show",
+    )
+
+    /** The GPU clocks: amdgpu's DPM levels (the current one marked `*`), i915's and xe's frequencies (MHz). */
+    private val GPU_CLOCK_FILES = listOf(
+        "device/power_dpm_force_performance_level",
+        "device/pp_dpm_sclk",
+        "device/pp_dpm_mclk",
+        "device/pp_dpm_fclk",
+        "device/pp_dpm_socclk",
+        "gt_cur_freq_mhz",
+        "gt_act_freq_mhz",
+        "gt_min_freq_mhz",
+        "gt_max_freq_mhz",
+        "gt_boost_freq_mhz",
+        "device/tile0/gt0/freq0/cur_freq",
+        "device/tile0/gt0/freq0/act_freq",
+    )
+    private val CONNECTOR_FILES = listOf("status", "enabled", "modes")
     private val DRM_CARD = Regex("card[0-9]+")
+    private val DRM_CONNECTOR = Regex("card[0-9]+-.+")
+    private val CPU = Regex("cpu[0-9]+")
+    private val DRI_MINOR = Regex("[0-9]+")
+    /** The blocks of debugfs' dri/N/state that say which mode each CRTC drives and which connector it feeds. */
+    private val DRI_STATE_BLOCKS = listOf("crtc[", "connector[")
 
     private fun readValueOrNone(file: File): String = runCatching { file.readText().trim() }.getOrDefault(NONE.trim())
 
+    /** The file's lines on one line, joined by " | "; null when it cannot be read or is empty. */
+    private fun readJoined(file: File): String? =
+        runCatching { file.readLines().map(String::trim).filter(String::isNotEmpty).joinToString(" | ") }.getOrNull()?.ifEmpty { null }
+
     /**
-     * A snapshot of what draws power: the batteries, the CPU frequency policies, ASPM and runtime PM of every PCI
-     * and USB device, the panel's power savings, how busy the GPU is and the busiest processes.
+     * A snapshot of what draws power: the batteries, the CPU frequency policies and idle states, how deep and how
+     * long the PC slept, ASPM and runtime PM of every PCI and USB device, the panel's power savings, the GPU's load
+     * and clocks, the display modes and the busiest processes.
      */
     private fun buildPowerReport(sources: LogSources) = formatSections(
         listOf(
             "power_supply" to { SysfsTable.POWER_SUPPLY.describe(File(sources.sysfs, "class/power_supply")) },
             "cpufreq" to { SysfsTable.CPUFREQ.describe(File(sources.sysfs, "devices/system/cpu/cpufreq")) { it.startsWith("policy") } },
             "files" to { formatFields(POWER_FILES.map { it to readValueOrNone(File(sources.sysfs, it)) }) },
+            "cpuidle" to { describeCpuIdle(File(sources.sysfs, "devices/system/cpu")) },
+            "suspend_stats" to { describeFolderFiles(File(sources.sysfs, "power/suspend_stats")) },
+            "s0ix" to { formatFields(S0IX_FILES.map { it to (readJoined(File(sources.sysfs, it)) ?: NONE.trim()) }) },
+            "amd_pmc" to { describeIfPresent(SysfsTable.AMD_PMC, File(sources.sysfs, "bus/platform/drivers/amd_pmc")) { ':' in it } },
             "pci" to { SysfsTable.PCI_POWER.describe(File(sources.sysfs, "bus/pci/devices")) },
             // Interfaces ("1-2:1.0") have no power control of their own.
             "usb" to { SysfsTable.USB_POWER.describe(File(sources.sysfs, "bus/usb/devices")) { ':' !in it } },
             "panel_power_savings" to { SysfsTable.PANEL_POWER.describe(File(sources.sysfs, "class/drm")) { it.startsWith("card") && "-eDP-" in it } },
             "gpu_busy_percent" to { SysfsTable.GPU_BUSY.describe(File(sources.sysfs, "class/drm")) { DRM_CARD.matches(it) } },
+            "gpu_clocks" to { describeFiles(File(sources.sysfs, "class/drm"), GPU_CLOCK_FILES) { DRM_CARD.matches(it) } },
+            "drm_modes" to { describeFiles(File(sources.sysfs, "class/drm"), CONNECTOR_FILES) { DRM_CONNECTOR.matches(it) } },
+            "drm_current_mode" to { readDriStates(File(sources.sysfs, "kernel/debug/dri")) },
             "dumpsys cpuinfo" to { ByteArrayOutputStream().also { sources.runner.run(listOf("dumpsys", "cpuinfo"), it) }.toString() },
         ),
     )
+
+    /** Each CPU's idle states, `cpu0 state1 name=C1 time=... usage=...`. */
+    private fun describeCpuIdle(cpus: File): String =
+        cpus.listFiles().orEmpty().filter { CPU.matches(it.name) && File(it, "cpuidle").isDirectory }
+            .sortedBy { it.name.removePrefix("cpu").toInt() }
+            .joinToString("") { cpu ->
+                SysfsTable.CPUIDLE_STATE.describe(File(cpu, "cpuidle")) { it.startsWith("state") }.lines()
+                    .filter(String::isNotEmpty).joinToString("") { "${cpu.name} $it\n" }
+            }
+            .ifEmpty { NONE }
+
+    /** Every file of [folder] as `name: value`. */
+    private fun describeFolderFiles(folder: File): String {
+        val files = folder.listFiles()?.filter(File::isFile)?.sortedBy { it.name } ?: throw FileNotFoundException("${folder.path} cannot be listed")
+        return formatFields(files.map { it.name to (readJoined(it) ?: NONE.trim()) }).ifEmpty { NONE }
+    }
+
+    /** `entry/file: value` for each entry of [folder] that [isListed] takes and each of [files] it can read. */
+    private fun describeFiles(folder: File, files: List<String>, isListed: (String) -> Boolean): String {
+        val entries = folder.listFiles()?.filter { isListed(it.name) }?.sortedBy { it.name } ?: throw FileNotFoundException("${folder.path} cannot be listed")
+        val lines = entries.flatMap { entry -> files.mapNotNull { name -> readJoined(File(entry, name))?.let { "${entry.name}/$name: $it" } } }
+        return lines.joinToString("") { "$it\n" }.ifEmpty { NONE }
+    }
+
+    /** A driver's devices when the driver is loaded; `(none)` on a PC without it. */
+    private fun describeIfPresent(table: SysfsTable, folder: File, isListed: (String) -> Boolean): String =
+        folder.takeIf(File::isDirectory)?.let { table.describe(it, isListed) } ?: NONE
+
+    /**
+     * The mode each CRTC drives now and the connector it feeds, from debugfs' atomic state (`mode: "2560x1600": 120
+     * ...`, the name then the refresh rate). Sysfs only lists the modes a connector offers.
+     */
+    private fun readDriStates(dri: File): String {
+        val minors = dri.listFiles()?.filter { DRI_MINOR.matches(it.name) }?.sortedBy { it.name.toInt() } ?: throw FileNotFoundException("${dri.path} cannot be listed")
+        return minors.joinToString("") { minor ->
+            "dri/${minor.name}\n${readOrExplain { selectStateBlocks(File(minor, "state").readLines()) }}"
+        }.ifEmpty { NONE }
+    }
+
+    // A block is an unindented line (a plane, a CRTC, a connector) and the indented lines after it.
+    private fun selectStateBlocks(lines: List<String>): String {
+        var isKept = false
+        return lines.filter { line ->
+            if (!line.startsWith("\t") && !line.startsWith(" ")) isKept = DRI_STATE_BLOCKS.any(line::startsWith)
+            isKept
+        }.joinToString("") { "$it\n" }.ifEmpty { NONE }
+    }
 
     private fun buildNetworkReport(sources: LogSources) = formatSections(
         listOf(
