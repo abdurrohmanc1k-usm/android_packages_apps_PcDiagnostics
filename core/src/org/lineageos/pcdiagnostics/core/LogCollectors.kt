@@ -99,6 +99,10 @@ object LogCollectors {
     private const val NONE = "(none)\n"
     /** The firmware's ACPI tables, beside the boot folders (device/pc/pc_x86_64's pc-bootlog.sh copies them each start). */
     private const val ACPI = "acpi"
+    /** What i915's `error` file says when the GPU has not hung since the start (or since the file was cleared). */
+    private const val NO_GPU_ERROR = "No error state collected"
+    private const val MIB = 1024L * 1024
+    private const val MAX_GPU_ERROR_BYTES = 8 * MIB
 
     fun build(sources: LogSources): List<LogPart> = listOf(
         buildCommandPart("logcat.txt", sources.runner, LOGCAT),
@@ -122,7 +126,35 @@ object LogCollectors {
         buildTextPart("rtc.txt") { buildRtcReport(sources) },
         buildTextPart("wakeup-reasons.txt") { buildWakeupReasonsReport(sources) },
         buildTextPart("build.txt") { formatFields(sources.readBuild() + ("/proc/version" to readProcVersion(sources))) },
-    ) + buildBootParts(sources.bootLogs) + buildAcpiParts(File(sources.bootLogs, ACPI))
+    ) + buildGpuErrorParts(File(sources.sysfs, "class/drm")) + buildBootParts(sources.bootLogs) + buildAcpiParts(File(sources.bootLogs, ACPI))
+
+    /**
+     * i915's GPU error state of each card as `gpu-error-card0.txt` (#387): the engine that hung, the process and pid
+     * behind the GPU HANG, and the registers and buffers the driver captured. Only a card whose file holds a capture:
+     * without one it says "No error state collected", and a file that cannot be read is left out too. A capture can
+     * be large, so the file is cut at [MAX_GPU_ERROR_BYTES].
+     */
+    private fun buildGpuErrorParts(drm: File): List<LogPart> =
+        drm.listFiles().orEmpty().filter { DRM_CARD.matches(it.name) }.sortedBy { it.name }
+            .map { File(it, "error") }.filter(::hasGpuError)
+            .map { file -> LogPart("gpu-error-${file.parentFile?.name}.txt") { out -> copyAtMost(file, out, MAX_GPU_ERROR_BYTES) } }
+
+    private fun hasGpuError(file: File): Boolean =
+        runCatching { file.bufferedReader().use { it.readLine() } }.getOrNull()?.trim().let { !it.isNullOrEmpty() && it != NO_GPU_ERROR }
+
+    /** The file's first [limit] bytes, and a line saying it was cut when there was more. */
+    private fun copyAtMost(file: File, out: OutputStream, limit: Long) {
+        file.inputStream().use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            var copied = 0L
+            generateSequence { input.read(buffer, 0, minOf(buffer.size.toLong(), limit - copied).toInt()).takeIf { it > 0 } }
+                .forEach { count ->
+                    out.write(buffer, 0, count)
+                    copied += count
+                }
+            input.read().takeIf { it >= 0 }?.let { out.write("\n# cut at ${limit / MIB} MiB\n".toByteArray()) }
+        }
+    }
 
     /** The files of every start, as `boots/boot-2/kernel.txt`; when there are none, why. */
     private fun buildBootParts(folder: File): List<LogPart> =
