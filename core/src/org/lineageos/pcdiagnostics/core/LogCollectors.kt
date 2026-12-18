@@ -196,8 +196,14 @@ object LogCollectors {
             "panel_power_savings" to { SysfsTable.PANEL_POWER.describe(File(sources.sysfs, "class/drm")) { it.startsWith("card") && "-eDP-" in it } },
             "gpu_busy_percent" to { SysfsTable.GPU_BUSY.describe(File(sources.sysfs, "class/drm")) { DRM_CARD.matches(it) } },
             "dumpsys cpuinfo" to { ByteArrayOutputStream().also { sources.runner.run(listOf("dumpsys", "cpuinfo"), it) }.toString() },
+            // Two samples five seconds apart: the second shows which thread of a busy process spins.
+            "top -H" to { runToText(sources, "top", "-H", "-b", "-n", "2", "-d", "5", "-m", "40") },
+            "dumpsys window windows" to { runToText(sources, "dumpsys", "window", "windows") },
         ),
     )
+
+    private fun runToText(sources: LogSources, vararg command: String): String =
+        ByteArrayOutputStream().also { sources.runner.run(command.toList(), it) }.toString()
 
     private fun buildNetworkReport(sources: LogSources) = formatSections(
         listOf(
