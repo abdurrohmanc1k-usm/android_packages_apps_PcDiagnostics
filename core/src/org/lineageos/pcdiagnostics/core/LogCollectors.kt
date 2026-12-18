@@ -104,7 +104,14 @@ object LogCollectors {
     private const val MIB = 1024L * 1024
     private const val MAX_GPU_ERROR_BYTES = 8 * MIB
 
-    fun build(sources: LogSources): List<LogPart> = listOf(
+    /**
+     * [withTrace] false (privacy mode) leaves out the perfetto trace and never runs perfetto: a binary trace holds
+     * window and process names and cannot be redacted.
+     */
+    fun build(sources: LogSources, withTrace: Boolean = true): List<LogPart> =
+        buildParts(sources, PowerTrace(sources.runner).takeIf { withTrace })
+
+    private fun buildParts(sources: LogSources, trace: PowerTrace?): List<LogPart> = listOf(
         buildCommandPart("logcat.txt", sources.runner, LOGCAT),
         buildCommandPart("kernel.txt", sources.runner, KERNEL_LOGCAT, DMESG),
         buildCommandPart("getprop.txt", sources.runner, listOf("getprop")),
@@ -119,14 +126,15 @@ object LogCollectors {
         buildCommandPart("dumpsys-deviceidle.txt", sources.runner, listOf("dumpsys", "deviceidle")),
         buildCommandPart("dumpsys-suspend.txt", sources.runner, listOf("dumpsys", "suspend_control_internal")),
         buildCommandPart("dumpsys-power.txt", sources.runner, listOf("dumpsys", "power")),
-        buildTextPart("power.txt") { buildPowerReport(sources) },
+        buildTextPart("power.txt") { buildPowerReport(sources, trace) },
         buildCommandPart("dumpsys-surfaceflinger.txt", sources.runner, listOf("dumpsys", "SurfaceFlinger")),
         buildTextPart("display.txt") { buildDisplayReport(sources) },
         buildTextPart("wakeup-sources.txt") { readWakeupSources(sources) },
         buildTextPart("rtc.txt") { buildRtcReport(sources) },
         buildTextPart("wakeup-reasons.txt") { buildWakeupReasonsReport(sources) },
         buildTextPart("build.txt") { formatFields(sources.readBuild() + ("/proc/version" to readProcVersion(sources))) },
-    ) + buildGpuErrorParts(File(sources.sysfs, "class/drm")) + buildBootParts(sources.bootLogs) + buildAcpiParts(File(sources.bootLogs, ACPI))
+    ) + listOfNotNull(trace?.let { LogPart("power-trace.pftrace") { out -> it.copyTo(out) } }) +
+        buildGpuErrorParts(File(sources.sysfs, "class/drm")) + buildBootParts(sources.bootLogs) + buildAcpiParts(File(sources.bootLogs, ACPI))
 
     /**
      * i915's GPU error state of each card as `gpu-error-card0.txt` (#387): the engine that hung, the process and pid
@@ -278,7 +286,7 @@ object LogCollectors {
      * long the PC slept, ASPM and runtime PM of every PCI and USB device, the panel's power savings, the GPU's load
      * and clocks, the display modes and the busiest processes.
      */
-    private fun buildPowerReport(sources: LogSources) = formatSections(
+    private fun buildPowerReport(sources: LogSources, trace: PowerTrace?) = formatSections(
         listOf(
             "power_supply" to { SysfsTable.POWER_SUPPLY.describe(File(sources.sysfs, "class/power_supply")) },
             "cpufreq" to { SysfsTable.CPUFREQ.describe(File(sources.sysfs, "devices/system/cpu/cpufreq")) { it.startsWith("policy") } },
@@ -296,6 +304,16 @@ object LogCollectors {
             "drm_modes" to { describeFiles(File(sources.sysfs, "class/drm"), CONNECTOR_FILES) { DRM_CONNECTOR.matches(it) } },
             "drm_current_mode" to { readDriStates(File(sources.sysfs, "kernel/debug/dri")) },
             "dumpsys cpuinfo" to { runToText(sources.runner, listOf("dumpsys", "cpuinfo")) },
+            // The trace records in the background while top takes its two samples, so the report stays short.
+            "top -H" to {
+                trace?.start()
+                // Two samples five seconds apart: the second shows which thread of a busy process spins.
+                runToText(sources.runner, listOf("top", "-H", "-b", "-n", "2", "-d", "5", "-m", "40"))
+            },
+            "dumpsys window windows" to { runToText(sources.runner, listOf("dumpsys", "window", "windows")) },
+            "dumpsys gfxinfo com.android.launcher3 framestats" to {
+                runToText(sources.runner, listOf("dumpsys", "gfxinfo", "com.android.launcher3", "framestats"))
+            },
         ),
     )
 
@@ -488,5 +506,43 @@ private class CountingStream(out: OutputStream) : FilterOutputStream(out) {
     override fun write(b: ByteArray, off: Int, len: Int) {
         out.write(b, off, len)
         count += len
+    }
+}
+
+/**
+ * A 10 second perfetto trace of what asks for frames (scheduler, frequency, graphics, views, activity, window and
+ * input), taken in the background so it overlaps the other samples. The file lives in perfetto's own folder, is
+ * copied into the zip by [copyTo] and deleted afterwards. A failed trace is noted in its zip entry.
+ */
+internal class PowerTrace(private val runner: CommandRunner, private val file: File = File(TRACE_PATH)) {
+    private var recording: Thread? = null
+    private var failure: Throwable? = null
+
+    @Synchronized
+    fun start() {
+        if (recording != null) return
+        recording = Thread {
+            failure = runCatching { runner.run(command(), ByteArrayOutputStream()) }.exceptionOrNull()
+        }.also(Thread::start)
+    }
+
+    private fun command() = listOf("perfetto", "-o", file.path, "-t", "10s") + CATEGORIES
+
+    /** Waits for the trace (starting it when nothing did), copies it to [out] and deletes it. */
+    fun copyTo(out: OutputStream) {
+        start()
+        recording?.join()
+        failure?.let { throw CommandFailedException("perfetto failed: ${it.message}") }
+        try {
+            file.inputStream().use { it.copyTo(out) }
+        } finally {
+            file.delete()
+        }
+    }
+
+    private companion object {
+        const val TRACE_PATH = "/data/misc/perfetto-traces/pc-power.pftrace"
+        // Everything after the options is read as an atrace category.
+        val CATEGORIES = listOf("sched", "freq", "gfx", "view", "am", "wm", "input")
     }
 }
