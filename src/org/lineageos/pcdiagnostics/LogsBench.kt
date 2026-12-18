@@ -48,7 +48,7 @@ class LogsBench(private val application: Application, private val scope: Corouti
     private fun writeZip(uri: Uri) {
         val destination = application.contentResolver.openOutputStream(uri, "wt") ?: throw FileNotFoundException(uri.toString())
         val redactor = Redactor().takeIf { _hidePersonal.value }
-        val failed = destination.use { LogBundle.write(LogCollectors.build(reader.buildSources()), it, ::onProgress, redactor) }
+        val failed = destination.use { LogBundle.write(LogCollectors.build(reader.buildSources(), withTrace = redactor == null), it, ::onProgress, redactor) }
         Log.i(TAG, "Logs saved; parts that failed: $failed")
     }
 
