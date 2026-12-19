@@ -18,14 +18,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -106,7 +109,11 @@ fun IconTile(icon: ImageVector, accent: Accent = Accent.PRIMARY, size: Dp = 48.d
     }
 }
 
-/** The window: the sidebar (a rail when the window is narrow) and the page beside it. */
+/**
+ * The window: the sidebar (a rail when the window is narrow) and the page beside it. The background fills the whole
+ * window; the sidebar and the page stay clear of the system bars (the top status bar of the two-bar layout covers a
+ * maximized or fullscreen window) and of a caption bar the shell did not take out already.
+ */
 @Composable
 fun AppWindow(
     modifier: Modifier = Modifier,
@@ -114,7 +121,7 @@ fun AppWindow(
     content: @Composable () -> Unit,
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
-        BoxWithConstraints(modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             val isCompact = maxWidth < COMPACT_WINDOW
             Row(Modifier.fillMaxSize()) {
                 sidebar(isCompact)
