@@ -123,6 +123,7 @@ object LogCollectors {
         buildTextPart("pci.txt") { SysfsTable.PCI.describe(File(sources.sysfs, "bus/pci/devices")) },
         buildTextPart("usb.txt") { SysfsTable.USB.describe(File(sources.sysfs, "bus/usb/devices")) },
         buildTextPart("network.txt") { buildNetworkReport(sources) },
+        buildTextPart("connectivity.txt") { buildConnectivityReport(sources) },
         buildTextPart("sound.txt") { buildSoundReport(sources) },
         buildCommandPart("dumpsys-wifi.txt", sources.runner, listOf("dumpsys", "wifi")),
         buildCommandPart("dumpsys-bluetooth.txt", sources.runner, listOf("dumpsys", "bluetooth_manager")),
@@ -484,6 +485,25 @@ object LogCollectors {
             "android" to { formatFields(sources.readRadios()) },
         ),
     )
+
+    /**
+     * The kernel's addresses, policy rules and routing tables (Android keeps each network's routes in a table of its
+     * own and picks the table with the rules), then how Android and netd see the networks: the default network, the
+     * requests and the interfaces of each network (#442: a link with an address but no default route).
+     */
+    private val CONNECTIVITY_COMMANDS = listOf(
+        listOf("ip", "addr", "show"),
+        listOf("ip", "-4", "rule", "show"),
+        listOf("ip", "-6", "rule", "show"),
+        listOf("ip", "-4", "route", "show", "table", "all"),
+        listOf("ip", "-6", "route", "show", "table", "all"),
+        // --short leaves out the event logs, which make up most of the full dumps.
+        listOf("dumpsys", "connectivity", "--short"),
+        listOf("dumpsys", "netd", "--short"),
+    )
+
+    private fun buildConnectivityReport(sources: LogSources) =
+        formatSections(CONNECTIVITY_COMMANDS.map { command -> command.joinToString(" ") to { runToText(sources.runner, command) } })
 
     private fun buildTextPart(fileName: String, read: () -> String) = LogPart(fileName) { it.write(read().toByteArray()) }
 
