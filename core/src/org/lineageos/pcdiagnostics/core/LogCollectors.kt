@@ -79,7 +79,7 @@ class SysfsTable(private val attributes: List<String>, private val driverLink: S
  * Where the logs come from: the sysfs and proc roots (`/sys` and `/proc` on the device), the commands, and what
  * the app reads from Android (radios as WifiManager and BluetoothAdapter report them, build fields).
  * [bootLogs] is where the system keeps the logs of the last starts (a folder per start, boot-1 is this one).
- * [sleep] waits between the GPU load samples.
+ * [sleep] waits between the GPU load samples. [readContainerLogs] asks pc-containerd for the Linux containers' logs.
  */
 class LogSources(
     val sysfs: File,
@@ -89,7 +89,11 @@ class LogSources(
     val readBuild: () -> List<Pair<String, String>>,
     val bootLogs: File,
     val sleep: (millis: Long) -> Unit = Thread::sleep,
+    val readContainerLogs: () -> List<ContainerLog> = { emptyList() },
 )
+
+/** The end of a Linux container's sound and graphics install log (PcTerminal's `/var/log/pc-base-packages.log`). */
+class ContainerLog(val name: String, val distro: String, val log: String)
 
 /** The files of the logs zip, in order. */
 object LogCollectors {
@@ -137,7 +141,18 @@ object LogCollectors {
         buildTextPart("wakeup-reasons.txt") { buildWakeupReasonsReport(sources) },
         buildTextPart("build.txt") { formatFields(sources.readBuild() + ("/proc/version" to readProcVersion(sources))) },
     ) + listOfNotNull(trace?.let { LogPart("power-trace.pftrace") { out -> it.copyTo(out) } }) +
-        buildGpuErrorParts(File(sources.sysfs, "class/drm")) + buildBootParts(sources.bootLogs) + buildAcpiParts(File(sources.bootLogs, ACPI))
+        buildGpuErrorParts(File(sources.sysfs, "class/drm")) + buildBootParts(sources.bootLogs) + buildAcpiParts(File(sources.bootLogs, ACPI)) +
+        buildContainerParts(sources)
+
+    /**
+     * Each Linux container's install log as `containers/<name>.txt`, to see why its sound and graphics did not
+     * install. No file without containers; `containers.txt` says why when pc-containerd cannot be asked.
+     */
+    private fun buildContainerParts(sources: LogSources): List<LogPart> =
+        runCatching(sources.readContainerLogs).fold(
+            onSuccess = { logs -> logs.map { buildTextPart("containers/${it.name}.txt") { "distro: ${it.distro}\n\n${it.log}" } } },
+            onFailure = { error -> listOf(buildTextPart("containers.txt") { "Could not ask pc-containerd: $error\n" }) },
+        )
 
     /**
      * i915's GPU error state of each card as `gpu-error-card0.txt` (#387): the engine that hung, the process and pid

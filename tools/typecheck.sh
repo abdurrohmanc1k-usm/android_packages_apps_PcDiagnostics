@@ -35,6 +35,8 @@ PY
 CP=$(ls "$WORK"/libs/*.jar | tr '\n' ':')
 CP=$CP$INTER/external/kotlinx.coroutines/kotlinx_coroutines/linux_glibc_common/combined/kotlinx_coroutines.jar
 CP=$CP:$INTER/frameworks/base/framework-minus-apex/android_common/combined/framework.jar
+# org.json, which the logs page reads pc-containerd's reply with.
+CP=$CP:$(ls "$INTER"/libcore/core-libart/android_common*/combined/core-libart.jar | head -1)
 # CameraX returns ListenableFuture (guava-listenablefuture-prebuilt-jar in Soong).
 CP=$CP:$TOP/prebuilts/tools/common/m2/repository/com/google/guava/guava/listenablefuture/1.0/listenablefuture-1.0.jar
 # ConnectivityManager, WifiManager and BluetoothAdapter live in their mainline modules.
