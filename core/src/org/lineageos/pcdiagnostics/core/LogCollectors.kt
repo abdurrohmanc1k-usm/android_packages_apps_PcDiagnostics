@@ -100,6 +100,9 @@ object LogCollectors {
     private val LOGCAT = listOf("logcat", "-d", "-b", "all", "-v", "threadtime")
     private val KERNEL_LOGCAT = listOf("logcat", "-d", "-b", "kernel")
     private val DMESG = listOf("dmesg")
+    private val TASKBAR_DUMP =
+        listOf("dumpsys", "activity", "service", "com.android.launcher3/com.android.quickstep.TouchInteractionService")
+    private val WMSHELL_DUMP = listOf("dumpsys", "activity", "service", "com.android.systemui/.SystemUIService", "WMShell")
     private const val NONE = "(none)\n"
     /** The firmware's ACPI tables, beside the boot folders (device/pc/pc_x86_64's pc-bootlog.sh copies them each start). */
     private const val ACPI = "acpi"
@@ -156,6 +159,12 @@ object LogCollectors {
         buildCommandPart("dumpsys-sensorservice.txt", sources.runner, listOf("dumpsys", "sensorservice")),
         buildCommandPart("dumpsys-window-displays.txt", sources.runner, listOf("dumpsys", "window", "displays")),
         buildCommandPart("dumpsys-input.txt", sources.runner, listOf("dumpsys", "input")),
+        // The state the window manager dump does not hold: the taskbar's controllers (stash, keyguard, alpha),
+        // the Shell's desktop mode (desks, immersive and minimized tasks) and the input method, for a bar that
+        // lost its icons, a window without its header and a shortcut that does nothing (#606).
+        buildCommandPart("dumpsys-taskbar.txt", sources.runner, TASKBAR_DUMP),
+        buildCommandPart("dumpsys-wmshell.txt", sources.runner, WMSHELL_DUMP),
+        buildCommandPart("dumpsys-input-method.txt", sources.runner, listOf("dumpsys", "input_method")),
         // Wallpaper colors and the theme overlays of each user, for colors lost after a restart (#554).
         buildCommandPart("dumpsys-wallpaper.txt", sources.runner, listOf("dumpsys", "wallpaper")),
         buildCommandPart("dumpsys-overlay.txt", sources.runner, listOf("dumpsys", "overlay")),
