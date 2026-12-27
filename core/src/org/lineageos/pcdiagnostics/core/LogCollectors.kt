@@ -245,6 +245,11 @@ object LogCollectors {
      * and the pins of the HD Audio codecs, with the display connectors, to see why a monitor plays no sound. The
      * interrupt counts tell a headphone jack whose codec never raises its interrupt (#564: an RT5650 whose jack stays
      * out) from one whose interrupt comes and is misread.
+     *
+     * What plays at the moment of the save, for a crackle (#603: on the laptop's speakers, with several sounds at
+     * once): each open PCM's hardware and software parameters and status (period and buffer size, the most frames
+     * the buffer was ever short of, `avail_max`), AudioFlinger's dump (each output's buffer, writes, underruns and
+     * effects, each track's underrun frames) and the audio service's (volumes, audio focus and ducking).
      */
     private fun buildSoundReport(sources: LogSources) = formatSections(
         listOf(
@@ -254,8 +259,24 @@ object LogCollectors {
             "codec" to { readSoundFiles(sources, "codec#") },
             "connectors" to { SysfsTable.DRM.describe(File(sources.sysfs, "class/drm")) },
             "interrupts" to { File(sources.proc, "interrupts").readText() },
-        ),
+            "pcm streams" to { readPcmStreams(sources) },
+        ) + AUDIO_DUMPS.map { command -> command.joinToString(" ") to { runToText(sources.runner, command) } },
     )
+
+    private val AUDIO_DUMPS = listOf(listOf("dumpsys", "media.audio_flinger"), listOf("dumpsys", "audio"))
+    private val PCM_STREAM_FILES = listOf("hw_params", "sw_params", "status")
+
+    /** `hw_params`, `sw_params` and `status` of every substream of every PCM (`card0/pcm0p/sub0`); a closed one says so. */
+    private fun readPcmStreams(sources: LogSources): String {
+        val asound = File(sources.proc, "asound")
+        return asound.listFiles { card -> card.name.startsWith("card") }.orEmpty()
+            .sortedBy { it.name }
+            .flatMap { card -> card.listFiles { pcm -> pcm.name.startsWith("pcm") && pcm.isDirectory }.orEmpty().sortedBy { it.name } }
+            .flatMap { pcm -> pcm.listFiles { sub -> sub.name.startsWith("sub") }.orEmpty().sortedBy { it.name } }
+            .flatMap { sub -> PCM_STREAM_FILES.map { File(sub, it) }.filter { it.exists() } }
+            .joinToString("") { file -> "${file.relativeTo(asound).path}\n${readOrExplain { file.readText() }}\n" }
+            .ifEmpty { NONE }
+    }
 
     private fun readSoundFiles(sources: LogSources, prefix: String): String =
         File(sources.proc, "asound").listFiles { card -> card.name.startsWith("card") }.orEmpty()
