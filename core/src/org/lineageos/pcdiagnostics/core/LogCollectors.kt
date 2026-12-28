@@ -103,6 +103,9 @@ object LogCollectors {
     private val TASKBAR_DUMP =
         listOf("dumpsys", "activity", "service", "com.android.launcher3/com.android.quickstep.TouchInteractionService")
     private val WMSHELL_DUMP = listOf("dumpsys", "activity", "service", "com.android.systemui/.SystemUIService", "WMShell")
+    private val SETTINGS_DUMP = listOf("dumpsys", "settings")
+    /** A section title of `dumpsys settings` ("SECURE SETTINGS (user 0)") or one of our own options (`pc_*`). */
+    private val PC_SETTING_LINE = Regex("""^\w+ SETTINGS \(user \d+\)$|^_id:\S+ name:pc_""")
     private const val NONE = "(none)\n"
     /** The firmware's ACPI tables, beside the boot folders (device/pc/pc_x86_64's pc-bootlog.sh copies them each start). */
     private const val ACPI = "acpi"
@@ -165,6 +168,9 @@ object LogCollectors {
         buildCommandPart("dumpsys-taskbar.txt", sources.runner, TASKBAR_DUMP),
         buildCommandPart("dumpsys-wmshell.txt", sources.runner, WMSHELL_DUMP),
         buildCommandPart("dumpsys-input-method.txt", sources.runner, listOf("dumpsys", "input_method")),
+        // Only the project's own options (`pc_*`) of each user, so a report says which ones were on (#486); the rest
+        // of the settings dump holds ids and accounts.
+        buildTextPart("settings-pc.txt") { readPcSettings(sources.runner) },
         // Wallpaper colors and the theme overlays of each user, for colors lost after a restart (#554).
         buildCommandPart("dumpsys-wallpaper.txt", sources.runner, listOf("dumpsys", "wallpaper")),
         buildCommandPart("dumpsys-overlay.txt", sources.runner, listOf("dumpsys", "overlay")),
@@ -541,6 +547,9 @@ object LogCollectors {
 
     private fun runToText(runner: CommandRunner, command: List<String>): String =
         ByteArrayOutputStream().also { runner.run(command, it) }.toString()
+
+    private fun readPcSettings(runner: CommandRunner): String =
+        runToText(runner, SETTINGS_DUMP).lineSequence().filter(PC_SETTING_LINE::containsMatchIn).joinToString("") { "$it\n" }
 
     private class VisibleWindow(val packageName: String, val isApp: Boolean)
 
