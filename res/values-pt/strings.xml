@@ -303,4 +303,11 @@
     <string name="chart_start">Há 2 min</string>
     <string name="chart_now">Agora</string>
     <string name="connectivity_tests">Testes de conexão</string>
+
+    <!-- The daily battery check's notification. -->
+    <string name="battery_watch_channel">Saúde da bateria</string>
+    <string name="battery_watch_worn_title">A bateria está se desgastando</string>
+    <string name="battery_watch_worn_text">A bateria guarda %1$d%% da carga que guardava quando nova, então dura menos. Você pode continuar usando.</string>
+    <string name="battery_watch_very_worn_title">A bateria está desgastada</string>
+    <string name="battery_watch_very_worn_text">A bateria guarda só %1$d%% da carga que guardava quando nova. Troque a bateria quando puder.</string>
 </resources>

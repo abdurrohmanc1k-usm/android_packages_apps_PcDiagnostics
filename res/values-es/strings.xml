@@ -33,4 +33,11 @@
     <string name="logs_shortcut_title">Guardando registros</string>
     <string name="logs_shortcut_saving">Guardando los registros.</string>
     <string name="logs_shortcut_saved">Registros guardados en Descargas como %1$s, también en cualquier memoria USB conectada.</string>
+
+    <!-- The daily battery check's notification. -->
+    <string name="battery_watch_channel">Estado de la batería</string>
+    <string name="battery_watch_worn_title">La batería se está desgastando</string>
+    <string name="battery_watch_worn_text">La batería guarda el %1$d%% de la carga que guardaba nueva, así que dura menos. Puedes seguir usándola.</string>
+    <string name="battery_watch_very_worn_title">La batería está desgastada</string>
+    <string name="battery_watch_very_worn_text">La batería guarda solo el %1$d%% de la carga que guardaba nueva. Cámbiala cuando puedas.</string>
 </resources>

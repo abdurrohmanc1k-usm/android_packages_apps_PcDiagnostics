@@ -303,4 +303,11 @@
     <string name="chart_start">2 мин назад</string>
     <string name="chart_now">Сейчас</string>
     <string name="connectivity_tests">Проверка подключений</string>
+
+    <!-- The daily battery check's notification. -->
+    <string name="battery_watch_channel">Состояние батареи</string>
+    <string name="battery_watch_worn_title">Батарея изнашивается</string>
+    <string name="battery_watch_worn_text">Батарея держит %1$d%% от заряда, который держала новой, поэтому работает меньше. Ей можно продолжать пользоваться.</string>
+    <string name="battery_watch_very_worn_title">Батарея изношена</string>
+    <string name="battery_watch_very_worn_text">Батарея держит только %1$d%% от заряда, который держала новой. Замените её, когда сможете.</string>
 </resources>

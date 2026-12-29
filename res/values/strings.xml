@@ -303,4 +303,11 @@
     <string name="chart_start">2 min ago</string>
     <string name="chart_now">Now</string>
     <string name="connectivity_tests">Connection tests</string>
+
+    <!-- The daily battery check's notification. -->
+    <string name="battery_watch_channel">Battery health</string>
+    <string name="battery_watch_worn_title">The battery is wearing out</string>
+    <string name="battery_watch_worn_text">The battery holds %1$d%% of the charge it held when new, so it lasts less. You can keep using it.</string>
+    <string name="battery_watch_very_worn_title">The battery is worn out</string>
+    <string name="battery_watch_very_worn_text">The battery holds only %1$d%% of the charge it held when new. Replace it when you can.</string>
 </resources>

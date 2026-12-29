@@ -221,6 +221,18 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- The daily battery check (BatteryWatchJob): scheduled once the person's user is unlocked, it warns
+             when the battery wears out. -->
+        <receiver android:name=".BatteryWatchReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".BatteryWatchJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <provider
             android:name=".HardwareSummaryProvider"
             android:authorities="org.lineageos.pcdiagnostics.hardware"

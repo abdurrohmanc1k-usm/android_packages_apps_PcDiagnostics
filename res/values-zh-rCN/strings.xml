@@ -303,4 +303,11 @@
     <string name="chart_start">2 分钟前</string>
     <string name="chart_now">现在</string>
     <string name="connectivity_tests">连接测试</string>
+
+    <!-- The daily battery check's notification. -->
+    <string name="battery_watch_channel">电池健康</string>
+    <string name="battery_watch_worn_title">电池正在老化</string>
+    <string name="battery_watch_worn_text">电池容量为新电池时的 %1$d%%，续航会变短。您可以继续使用。</string>
+    <string name="battery_watch_very_worn_title">电池已严重老化</string>
+    <string name="battery_watch_very_worn_text">电池容量仅为新电池时的 %1$d%%。请尽快更换电池。</string>
 </resources>
