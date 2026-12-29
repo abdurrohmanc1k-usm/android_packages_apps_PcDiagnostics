@@ -129,6 +129,16 @@ pointer events (`SOURCE_TOUCHPAD`, scaled by the device's axis ranges), audio de
 (`LENS_FACING`, YUV stream sizes) with the preview from CameraX. The captive
 portal check page is the system's own (`captive_portal_https_url`, AOSP default otherwise).
 
+## Battery check
+
+Once a day (`BatteryWatchJob`, `core/BatteryWatch.kt`: a periodic, persisted job in the person's user, scheduled by
+`BatteryWatchReceiver` on `BOOT_COMPLETED`, never in the headless system user) the app reads the battery's health
+(full against design capacity, the same number as the battery card) and its cycle count. It keeps one line a day in
+the app's `files/battery_history` (`day health cycles`, `-` when not reported, the last 400 lines) and posts a
+notification (channel "Battery health") when the health falls below 80%, and again below 60%, once per level. Tapping
+it opens Diagnostics. On by default, as the warning is the point; the channel can be turned off in the app's
+notification settings. A battery of scope Device (a wireless mouse, a pen) is never taken for the PC's.
+
 ## Saving logs for a bug report
 
 Works without a network, so it is the way to report a Wi-Fi that does not work:

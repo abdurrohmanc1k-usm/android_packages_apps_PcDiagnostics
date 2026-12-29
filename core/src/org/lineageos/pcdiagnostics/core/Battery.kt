@@ -49,6 +49,8 @@ data class BatteryInfo(
             val fields = uevent.lineSequence().mapNotNull { line -> line.split('=', limit = 2).takeIf { it.size == 2 } }
                 .associate { (key, value) -> key.trim() to value.trim() }
             if (fields["POWER_SUPPLY_TYPE"] != "Battery") return null
+            // A wireless mouse's or a pen's battery (scope Device) is not the PC's.
+            if (fields["POWER_SUPPLY_SCOPE"] == "Device") return null
             val number = { key: String -> fields[key]?.toLongOrNull() }
             val units = CHARGE_UNITS.takeIf { number(it.fullKey) != null } ?: ENERGY_UNITS
             val full = number(units.fullKey)
