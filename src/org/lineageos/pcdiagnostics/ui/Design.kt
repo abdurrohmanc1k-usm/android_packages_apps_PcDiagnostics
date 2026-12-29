@@ -36,7 +36,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -62,6 +61,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.round
+import org.lineageos.pcui.scroll.desktopVerticalScroll
+import org.lineageos.pcui.scroll.mouseDragScroll
+import org.lineageos.pcui.scroll.rememberScrollbarAdapter
+import org.lineageos.pcui.scroll.scrollbar
 
 // The look shared by the PC apps (Files, Network manager, Task Manager, Diagnostics): a sidebar on the
 // window's container color, pages of big rounded cards with generous padding, tonal accents.
@@ -136,7 +139,7 @@ fun AppWindow(
 fun Sidebar(title: String, icon: ImageVector, isCompact: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val sidebarWidth = RAIL_WIDTH.takeIf { isCompact } ?: SIDEBAR_WIDTH
     Column(
-        Modifier.width(sidebarWidth).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 20.dp),
+        Modifier.width(sidebarWidth).fillMaxHeight().desktopVerticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally.takeIf { isCompact } ?: Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -199,7 +202,7 @@ fun NavItem(label: String, icon: ImageVector, selectedIcon: ImageVector, isSelec
 /** A page that scrolls as a whole: centered, at most [PAGE_MAX_WIDTH] wide, its blocks [GAP] apart. */
 @Composable
 fun ScrollingPage(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Box(modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+    Box(modifier.fillMaxSize().desktopVerticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = PAGE_MAX_WIDTH).fillMaxWidth().padding(PAGE_PADDING),
             verticalArrangement = Arrangement.spacedBy(GAP),
@@ -211,8 +214,8 @@ fun ScrollingPage(modifier: Modifier = Modifier, content: @Composable ColumnScop
 /** A page with long lists: the same frame as [ScrollingPage], built lazily. Space blocks with [gap]. */
 @Composable
 fun LazyPage(modifier: Modifier = Modifier, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(Modifier.widthIn(max = PAGE_MAX_WIDTH).fillMaxSize(), state = state, contentPadding = PAGE_PADDING, content = content)
+    Box(modifier.fillMaxSize().scrollbar(rememberScrollbarAdapter(state)), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(Modifier.widthIn(max = PAGE_MAX_WIDTH).fillMaxSize().mouseDragScroll(state), state = state, contentPadding = PAGE_PADDING, content = content)
     }
 }
 

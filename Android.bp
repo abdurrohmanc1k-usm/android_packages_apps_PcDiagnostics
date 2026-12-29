@@ -45,6 +45,8 @@ android_app {
         "androidx.compose.foundation_foundation-layout",
         "androidx.compose.animation_animation",
         "androidx.compose.material3_material3",
+        // Mouse drag scrolling and the scrollbar, shared by our apps (vendor/pc/ui/compose).
+        "PcUiCompose",
         "androidx.compose.material_material-icons-core",
         "androidx.compose.material_material-icons-extended",
         "androidx.camera_camera-core",
